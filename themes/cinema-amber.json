@@ -1,0 +1,19 @@
+{
+  "colors": {
+    "accent": "#FFB020",
+    "background": "#0A0702",
+    "destructive": "#F05D4B",
+    "surface": "#211A0E",
+    "surfaceRaised": "#2E2414",
+    "textSecondary": "#C9B48F"
+  },
+  "layout": {
+    "density": "comfortable",
+    "homeColumns": 2,
+    "libraryColumns": 2,
+    "shape": "wide"
+  },
+  "name": "Cinema Amber",
+  "settings": {},
+  "spotifriedTheme": 2
+}

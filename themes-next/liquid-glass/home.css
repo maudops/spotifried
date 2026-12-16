@@ -1,0 +1,5 @@
+/* Black pages; the song's colours are a choice on the theme's page. */
+@screen home {
+  HomeView { background: none; }
+  ProfileButton { border-radius: 999pt; }
+}

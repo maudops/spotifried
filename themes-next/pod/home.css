@@ -1,0 +1,12 @@
+/* Home as the player's first list (concept: S.home): white, the shortcuts one row each with the cover at the left, the
+   shelves after them. */
+@screen home {
+  HomeView { background: none; background-color: var(--lcd); -sg-scroll-edge: none; }
+  HomeView { -sg-shelf-order: shortcuts, nft-home-recently-played, made-for-x, your-top-tracks-shuffled; -sg-shelf-hidden: "musicfeed-for-fans-of"; }
+  ShortcutTile { grid-template-columns: repeat(1, 1fr); height: 44pt; gap: 0; background-color: var(--lcd); border-width: 0.5pt; border-color: var(--sep); }
+  ShortcutTile Label { font-size: 16pt; font-weight: 700; color: var(--ink); }
+  HomeCard { -sg-shelf-style: spotify; }
+  HomeCard Label { color: var(--ink); }
+  RecentRow { background-color: transparent; border-width: 0; }
+  RecentRow:playing { background-color: var(--hi); }
+}

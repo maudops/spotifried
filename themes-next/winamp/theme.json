@@ -1,0 +1,22 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Amp '97",
+  "author": "Spotifried",
+  "version": "1.0.0",
+  "description": "A late-90s desktop player skin, after Winamp's: charcoal bevelled panels, a black LCD with lime text, pixel capitals, square corners, a spectrum analyser in the now playing bar and Home as a playlist editor.",
+  "license": "Stylesheet CC0-1.0; Silkscreen font SIL OFL 1.1",
+  "minEngine": 1,
+  "look": "dark",
+  "swatches": [
+    "#1B1B24",
+    "#2E2E3C",
+    "#3CFF4A",
+    "#F7A21B"
+  ],
+  "tags": [
+    "retro",
+    "pixel",
+    "skin"
+  ],
+  "base": "liquid-glass"
+}

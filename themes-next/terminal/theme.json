@@ -1,0 +1,22 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Terminal",
+  "author": "Spotifried",
+  "version": "1.0.0",
+  "description": "Spotify in a terminal, in three looks: tmux (phosphor panes, covers in characters, a tmux status line), Commander (an amber two-panel file manager with F-keys) or Riced (a riced desktop terminal, covers in coloured blocks, powerline bar).",
+  "license": "CC0-1.0",
+  "minEngine": 1,
+  "look": "dark",
+  "swatches": [
+    "#000000",
+    "#0A0F0A",
+    "#33FF66",
+    "#FFB000"
+  ],
+  "tags": [
+    "mono",
+    "minimal",
+    "no-images"
+  ],
+  "base": "liquid-glass"
+}

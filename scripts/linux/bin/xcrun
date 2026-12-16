@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Linux stand-in for xcrun, put first on PATH by pipeline.sh: the iPhoneOS SDK in $THEOS/sdks and the tools in
+# $THEOS/toolchain/linux/iphone/bin (docs/linux-build.md). Tools that exist only in Xcode (swiftc for the widget
+# extension, actool, the App Intents metadata processor) are reported missing, so the scripts skip what needs them.
+set -euo pipefail
+THEOS="${THEOS:-$HOME/theos}"
+BIN="$THEOS/toolchain/linux/iphone/bin"
+sdk_path() { ls -d "$THEOS"/sdks/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -1; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -sdk|--sdk) shift 2 ;;
+    --show-sdk-path) sdk_path; exit 0 ;;
+    --find|-f) [ -x "$BIN/$2" ] && { echo "$BIN/$2"; exit 0; }; exit 1 ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "usage: xcrun [-sdk iphoneos] (--find tool | --show-sdk-path | tool args...)" >&2; exit 1; }
+TOOL="$1"; shift
+[ -x "$BIN/$TOOL" ] || { echo "xcrun: no $TOOL on Linux" >&2; exit 1; }
+export SDKROOT="${SDKROOT:-$(sdk_path)}"
+exec "$BIN/$TOOL" "$@"

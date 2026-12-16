@@ -1,0 +1,84 @@
+/* Amp '97 (the owner's "Winamp"): a desktop player skin of the late 90s. No art, names or logos of Winamp's are
+   used; the look is built from borders, one shadow, an LCD colour and an OFL pixel font.
+   Exercises: @font-face from assets/, per-screen files, square corners everywhere, a one-sided bevel from a border and
+   a hard shadow, uppercase with tracking, dense grids, and a new component (eq-bars). */
+
+@import "home.css";
+@import "library.css";
+@import "player.css";
+@import "search.css";
+@import "pages.css";
+
+@font-face {
+  font-family: "Silkscreen";
+  src: url("assets/Silkscreen-Regular.ttf");
+}
+
+:root {
+  --chassis: #1B1B24;
+  --panel: #2E2E3C;
+  --panel-raised: #3A3A4C;
+  --button: #4A4A5E;
+  --bevel-light: #5C5C78;
+  --bevel-dark: #08080C;
+  --lcd: #000000;
+  --lcd-text: #3CFF4A;
+  --lcd-dim: #2FB23C;   /* #1E8A28 was 3.8:1 on the LCD black */
+  --amber: #F7A21B;
+}
+
+@palette {
+  base: var(--chassis);
+  surface: var(--panel);
+  surface-raised: var(--panel-raised);
+  text: #E4E4EE;          /* Spotify's white, as the concepts' panel text */
+  text-secondary: #A8A8BC;
+  destructive: #FF3B3B;
+  green: var(--lcd-text);
+}
+
+* { border-radius: 0; }
+
+TabBar { -sg-component: spotify; -sg-offset-y: 3pt; background-color: var(--panel); -sg-bevel: raised; }
+TabBarItem { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; letter-spacing: 0pt; }
+TabBarItem:selected, TabBarItem:selected Icon { color: var(--amber); }
+
+/* the LCD: black glass with lime pixel text, and a meter that goes lime, amber, red with a cap falling from each peak */
+MiniPlayer {
+  -sg-component: spotify;   /* drawn over it: Redesigned/Navbar/DeckBars.x */
+  background-color: var(--lcd);
+  border-width: 1pt;
+  border-color: var(--bevel-light);
+  box-shadow: 2pt 2pt 0 var(--bevel-dark);
+  color: var(--lcd-text);
+}
+
+MiniPlayer Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+
+/* a raised panel: light edge, hard dark shadow */
+ShortcutTile, HomeCard, CategoryCard, HomeFilterChip, LibraryRow, SearchField {
+  -sg-material: solid;
+  background-color: var(--panel);
+  border-width: 1pt;
+  border-color: var(--bevel-light);
+  box-shadow: 1pt 1pt 0 var(--bevel-dark);
+}
+ShortcutTile:pressed, HomeCard:pressed, CategoryCard:pressed, LibraryRow:pressed {
+  background-color: var(--bevel-dark);
+  box-shadow: none;
+}
+HomeFilterChip:selected { background-color: var(--lcd); color: var(--lcd-text); }
+
+/* the big page titles (Home, Search, Library) in amber pixel capitals */
+PageTitle { font-family: "Silkscreen"; font-size: 24pt; text-transform: uppercase; letter-spacing: 2pt; color: var(--amber); }
+
+SectionHeading, LibraryTitle {
+  font-family: "Silkscreen";
+  text-transform: uppercase;
+  letter-spacing: 1.5pt;
+  font-size: 13pt;
+  color: var(--amber);
+}
+ShowAllButton { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+Image { -sg-artwork: square; }
+SponsoredLabel, WatchFeed { visibility: collapse; }

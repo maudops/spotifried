@@ -1,0 +1,23 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Lucid",
+  "author": "Spotifried",
+  "version": "1.0.0",
+  "description": "The song's colours drift behind every page like a lava lamp. Big round type, clear glass, and a now playing bar that fills up as the song plays.",
+  "license": "CC0-1.0",
+  "minEngine": 1,
+  "look": "dark",
+  "swatches": [
+    "#000000",
+    "#FFFFFF",
+    "#7CF7FF",
+    "#FF7AD9"
+  ],
+  "tags": [
+    "dark",
+    "glass",
+    "colour",
+    "layout"
+  ],
+  "base": "liquid-glass"
+}

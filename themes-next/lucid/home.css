@@ -1,0 +1,11 @@
+/* Home: the shortcut you played last big on the left with its cover filling it, the rest as rounded glass cards
+   beside and below it (the owner's ask, 2026-11-29). Shelves reordered and drawn large. */
+@screen home {
+  HomeView { background: song-colors; }   /* the song's colours drifting behind every page, not only the player */
+  HomeView { -sg-sideways-shelves: "Recents"; -sg-shelf-order: shortcuts, made-for-x, nft-home-recently-played, uniquely-yours-shelf; }   /* the feed's section kinds (Arrange Home; 2026-11-28 feed) */
+  HomeCard { -sg-shelf-style: large; }
+  ShortcutTile { grid-template-columns: repeat(2, 1fr); gap: 10pt; height: 58pt; -sg-feature-rows: 3; border-radius: 18pt; }
+  ShortcutTitle { font-weight: 800; }
+  /* the big one: its cover fills it, the name over a fade at the bottom (HomeLayout.x draws that) */
+  ShortcutTile:featured { border-radius: 24pt; border-color: var(--rim-big); }
+}

@@ -1,0 +1,184 @@
+/* Terminal: Spotify in a terminal, in one of three looks (the theme's page: Look), to the concept of 2026-12-11
+   (docs/concepts/terminal/rebuild.html):
+     tmux       phosphor on black, the tabs a tmux status line
+     Commander  amber on brown-black in double lines like an old two-panel file manager, its keys teal
+     Riced      a riced desktop terminal: warm grey, rounded boxes, covers in coloured blocks
+   A look is the variables below; the Look option replaces them (App/Themes/ThemeOptions.m). The screens themselves are
+   drawn natively from the same variables (Redesigned/Kit/SGRTerm.h and what uses it): these rules are for what stays
+   Spotify's. */
+
+@import "home.css";
+
+:root {
+  /* tmux's phosphor (the page's Phosphor swatches) */
+  --screen: #020604;
+  --phosphor: #33FF66;
+  --phosphor-dim: #1F9A42;
+  --cursor: #FFB000;
+  /* the look; these defaults are tmux */
+  --paper: var(--screen);
+  --raised: #07130B;
+  --ink: var(--phosphor);
+  --ink-dim: var(--phosphor-dim);
+  --hot: var(--cursor);         /* titles and what plays */
+  --ontop: #001A08;             /* words on a filled bar or key */
+  --box: var(--phosphor-dim);   /* the outline of a card */
+  --box-w: 1pt;
+  --round: 0pt;
+  --case: lowercase;
+  --sel-bg: var(--hot);         /* the row that plays */
+  --sel-ink: var(--ontop);
+  --key-bg: var(--phosphor);    /* the player's play key */
+  --key-ink: var(--ontop);
+  --look-covers: characters;
+  /* Small covers off on the page puts none here; Cover art in Appearance > Layout beats both */
+  --covers: var(--look-covers);
+  --folder: "~/";               /* Titles as folders, on the theme's page */
+  --wallpaper-blur: 0;
+}
+
+@palette {
+  base: var(--paper);
+  surface: var(--paper);
+  surface-raised: var(--raised);
+  text: var(--ink);
+  text-secondary: var(--ink-dim);
+  destructive: #FF5555;
+  green: var(--ink);
+}
+
+* { border-radius: var(--round); border-width: 0; box-shadow: none; -sg-material: none; }
+Label { font-family: system-mono; color: var(--ink); text-transform: var(--case); letter-spacing: 0; }
+Icon { color: var(--ink); }
+PlayIndicator { visibility: hidden; }
+Image { -sg-artwork: square; }
+SponsoredLabel, WatchFeed { visibility: collapse; }
+
+/* every card a box drawn in the look's outline; the playing one lit */
+ShortcutTile, HomeCard { background-color: transparent; }
+CategoryCard, HomeFilterChip, LibraryRow, LibraryCard, RecentRow, SearchField {
+  background-color: transparent;
+  border-width: var(--box-w);
+  border-color: var(--box);
+  border-radius: var(--round);
+}
+CategoryCard:pressed, LibraryRow:pressed, LibraryCard:pressed { border-color: var(--hot); background-color: var(--raised); }
+TrackRow:playing TrackTitle, RecentRow:playing Label { color: var(--hot); }
+HomeFilterChip:selected { background-color: var(--hot); border-color: var(--hot); color: var(--sel-ink); }
+
+/* the bar and the tabs: Spotify's, drawn over for the look (Redesigned/Navbar/TermBars.x) */
+TabBar { -sg-component: spotify; background-color: var(--paper); }
+TabBarItem { text-transform: var(--case); font-family: system-mono; }
+MiniPlayer { -sg-component: spotify; background-color: var(--paper); border-width: 0; }
+MiniPlayer Label { font-family: system-mono; color: var(--ink); }
+/* Spotify's filled green buttons (Continue on the local network page): paper on the green, not green on green */
+[id="Encore.Button.Primary"] { background-color: var(--ink); }
+[id="Encore.Button.Primary"] Label { color: var(--paper); }
+/* the same id is a playlist's Edit and Sort pills (CurationPill): they keep their outlined look */
+CurationPill[id="Encore.Button.Primary"] { background-color: var(--paper); }
+CurationPill[id="Encore.Button.Primary"] Label { color: var(--ink); }
+
+/* every page a folder, every heading the command that listed it */
+PageTitle { font-family: system-mono; font-size: 22pt; text-transform: var(--case); color: var(--hot); -sg-text-before: var(--folder); }
+SectionHeading { font-size: 15pt; font-weight: 700; color: var(--hot); }
+ShowAllButton { color: var(--ink-dim); -sg-text-before: "--all "; }
+ProfileButton { visibility: hidden; }
+
+/* the redesign's glass keys and iOS's back button as the look's keys */
+GlassKey, BarButton { -sg-material: solid; background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); }
+GlassKey Icon, BarButton Icon { color: var(--ink); }
+
+@screen search {
+  SearchView { background: none; background-color: var(--paper); }
+  SearchField { -sg-component: spotify; background-color: var(--raised); font-family: system-mono; color: var(--ink); }
+  CategoryPlate { visibility: hidden; }
+  CategoryCard Image { visibility: hidden; }
+  CategoryCard { grid-template-columns: repeat(1, 1fr); height: 32pt; gap: 0; }
+  CategoryCard Label { font-size: 14pt; color: var(--ink); }
+}
+@screen category, search-recents {
+  TrackRow, RecentRow { background-color: transparent; }
+  TrackTitle { color: var(--ink); }
+  TrackSubtitle { color: var(--ink-dim); }
+}
+@screen library {
+  LibraryView, LibraryList { background-color: var(--paper); }
+  LibraryHeader { background-color: var(--paper); }
+  LibraryList { -sg-component: list-rows; grid-template-columns: repeat(1, 1fr); gap: 0; }
+  LibraryTitle { font-size: 17pt; color: var(--hot); -sg-text-before: var(--folder); }
+  LibraryFilters { font-family: system-mono; color: var(--ink); }
+  LibraryRow, LibraryCard { border-width: 0; }
+  LibraryRow Label, LibraryCard Label { color: var(--ink); }
+  PinIcon { color: var(--hot); }
+}
+/* playlists, albums and artists: the header a box, the tracks lines, the playing one the look's selection */
+@screen playlist, album, artist {
+  PageField, AlbumHeader, ArtistPage, TrackList { background-color: var(--paper); }
+  HeaderPanel, HeaderDisplay { background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); }
+  HeaderBar { background-color: var(--paper); font-family: system-mono; color: var(--hot); }
+  PageCover { -sg-artwork: square; border-width: var(--box-w); border-color: var(--box); }
+  HeaderTitle { font-family: system-mono; font-size: 20pt; font-weight: 700; color: var(--hot); }
+  HeaderDetail { font-family: system-mono; font-size: 12pt; color: var(--ink-dim); }
+  PlayCapsule { -sg-material: solid; background-color: var(--key-bg); font-family: system-mono; color: var(--key-ink); }
+  PlayCapsule Label, PlayCapsule Icon { color: var(--key-ink); background-color: var(--key-bg); }
+  CurationPillGlass { opacity: 0; }
+  CurationPill { -sg-material: solid; background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); }
+  CurationPill Label { color: var(--ink); }
+  TrackRow { -sg-material: none; background-color: transparent; }
+  TrackRow:pressed { background-color: var(--raised); }
+  TrackRow:playing { background-color: var(--sel-bg); }
+  TrackTitle { font-family: system-mono; font-size: 14pt; color: var(--ink); }
+  TrackSubtitle { font-family: system-mono; font-size: 12pt; color: var(--ink-dim); }
+  TrackRow:playing TrackSubtitle { color: var(--sel-ink); }
+  ShuffleButton { -sg-material: solid; background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); color: var(--ink); }
+  MoreButton { background-color: transparent; }
+  MoreButton Icon { color: var(--ink-dim); }
+  PageSearch { font-family: system-mono; color: var(--ink); }
+}
+@screen queue {
+  TrackRow { background-color: transparent; }
+  TrackRow:playing { background-color: var(--sel-bg); }
+  TrackTitle { font-family: system-mono; color: var(--ink); }
+  TrackSubtitle { color: var(--ink-dim); }
+  TrackRow:playing TrackTitle { color: var(--sel-ink); }
+  QueueEditButton Label { font-size: 12pt; }   /* the pill leaves the word 30.33 pt: 13 pt mono cut it to "ed…" */
+}
+/* a song's menu: a box of lines, the pressed one selected */
+SongMenu { background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); }
+/* every sheet Spotify slides up (the queue, Saved in) and the tweak's own ⋯ menu: the screen's paper, boxed */
+Sheet { background-color: var(--paper); border-width: var(--box-w); border-color: var(--box); }
+PlayerMenu { background-color: var(--raised); border-width: var(--box-w); border-color: var(--box); }
+SongMenuBar { background-color: var(--paper); font-family: system-mono; color: var(--hot); }
+SongMenuHeader, SongMenuList { background-color: var(--paper); }
+SongMenuRow:pressed { background-color: var(--ink); }
+SongMenu Label { font-family: system-mono; font-size: 14pt; color: var(--ink); }
+SongMenuRow:pressed Label { color: var(--ontop); }
+SongMenuHeader SongMenuDetail { font-size: 12pt; color: var(--ink-dim); }
+SongMenuIcon { color: var(--hot); }
+@screen side-menu {
+  SideMenu { background-color: var(--paper); }
+  SideMenuRow { background-color: transparent; border-width: var(--box-w); border-color: var(--box); }
+  SideMenuRow Label { font-family: system-mono; color: var(--ink); }
+  SideMenuRow Icon { color: var(--hot); }
+}
+@screen settings {
+  SettingsList { background-color: var(--paper); }
+}
+/* the player: the look's paper, the cover drawn like every other, monospace lyrics on the left, the look's play key */
+/* the windows that Home, the player and the bars are drawn as (Kit/SGRDeck.h) */
+PlayerDeck { background-color: var(--paper); }
+PlayerDeckText { font-family: system-mono; color: var(--ink); text-transform: lowercase; }
+PlayerDeckDetail { color: var(--hot); }
+PlayerDeckDim { color: var(--ink-dim); }
+@screen player {
+  Player { -sg-component: redesigned-player; -sg-player-background: black; background-color: var(--paper); }
+  PlayerCover { -sg-artwork: square; border-width: var(--box-w); border-color: var(--box); }
+  Player Label { font-family: system-mono; color: var(--ink); text-transform: var(--case); }
+  PlayerSlider { color: var(--ink); }
+  PlayerPlay { -sg-material: solid; background-color: var(--key-bg); color: var(--key-ink); }
+  PlayerPlay Icon { color: var(--key-ink); background-color: var(--key-bg); }
+  PlayerGlyphButton, QueueButton, DeviceButton { -sg-material: none; background-color: transparent; color: var(--ink); }
+  PlayerGlyphButton Icon, QueueButton Icon, DeviceButton Icon { color: var(--ink); }
+  LyricsLine { font-family: system-mono; font-size: 17pt; -sg-lyrics-align: left; -sg-lyrics-unsung: 0.35; -sg-lyrics-scale: 1; }
+  LyricsLine:playing { color: var(--ink); }
+}

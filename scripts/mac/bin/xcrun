@@ -1,0 +1,28 @@
+#!/bin/bash
+# Mac stand-in for xcrun when no Xcode with an iPhoneOS SDK is selected (only the Command Line Tools): pipeline.sh puts
+# it first on PATH then, as it does scripts/linux/bin on Linux. Asked for the iphoneos SDK, it uses the newest one in
+# $THEOS/sdks; anything else goes to /usr/bin/xcrun unchanged.
+REAL=/usr/bin/xcrun
+SDKNAME=""
+for ((i = 1; i <= $#; i++)); do
+  case "${!i}" in -sdk|--sdk) j=$((i + 1)); SDKNAME="${!j}" ;; esac
+done
+case "$SDKNAME" in iphoneos*) ;; *) exec "$REAL" "$@" ;; esac
+
+THEOS="${THEOS:-$HOME/theos}"
+SDK="$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -1)"
+[ -n "$SDK" ] || { echo "xcrun: no iPhoneOS SDK in $THEOS/sdks" >&2; exit 1; }
+ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -sdk|--sdk) shift 2 ;;
+    --show-sdk-path) echo "$SDK"; exit 0 ;;
+    --show-sdk-version) basename "$SDK" .sdk | sed 's/^iPhoneOS//'; exit 0 ;;
+    # swiftc is reported missing for the iphoneos SDK, so pipeline.sh takes the prebuilt Live Activity: building it
+    # needs Xcode's actool and App Intents tools. Theos gets swiftc from TARGET_SWIFTC, which pipeline.sh sets.
+    --find|-f) [ "$2" = swiftc ] && exit 1; exec "$REAL" --find "$2" ;;
+    *) ARGS+=("$1"); shift ;;
+  esac
+done
+export SDKROOT="$SDK"
+exec "$REAL" "${ARGS[@]}"

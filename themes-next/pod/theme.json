@@ -1,0 +1,22 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Pod",
+  "author": "Spotifried",
+  "version": "1.0.0",
+  "description": "A click-wheel music player of 2004: the app on its little screen, white lists with a blue bar on the chosen row, and a wheel under it that goes back, skips, plays and scrolls. White or Black.",
+  "license": "CC0-1.0",
+  "minEngine": 1,
+  "look": "light",
+  "swatches": [
+    "#F2F2F2",
+    "#FFFFFF",
+    "#1A6FD1",
+    "#000000"
+  ],
+  "tags": [
+    "retro",
+    "device",
+    "light"
+  ],
+  "base": "liquid-glass"
+}

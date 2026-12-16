@@ -1,0 +1,24 @@
+/* Home as the player's windows (Redesigned/Home/HomeDeck.x), drawn because player.css gives PlayerDeck a background. The
+   window's parts are the same elements there and here; these rules are for the ones outside the player: Home, the now
+   playing bar and the tabs. */
+PlayerDeckWindow { background-color: var(--panel); -sg-bevel: raised; }
+PlayerDeckLCD { background-color: var(--lcd); -sg-bevel: sunken; }
+PlayerDeckFrame { background-color: var(--lcd); border-width: 2pt; border-color: var(--bevel-light); }
+PlayerDeckKey { background-color: var(--button); -sg-bevel: raised; }
+PlayerDeckKey:pressed { background-color: var(--panel); -sg-bevel: sunken; }
+PlayerDeckText, MiniPlayer PlayerDeckText { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--lcd-text); }
+PlayerDeckDetail, MiniPlayer PlayerDeckDetail { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--amber); }
+PlayerDeckDim { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--lcd-dim); }
+PlayerDeckName { font-family: "Silkscreen"; font-size: 12pt; text-transform: uppercase; letter-spacing: 2pt; color: #E6E6F0; }
+
+@screen home {
+  HomeView { background: none; -sg-scroll-edge: none; -sg-shelf-order: shortcuts, jump-back-in, made-for-x; -sg-shelf-hidden: "musicfeed-for-fans-of"; }
+  HeaderBar { background-color: var(--chassis); border-width: 1pt; border-color: var(--bevel-dark); }
+  PageTitle { font-size: 20pt; letter-spacing: 5pt; }
+  ShortcutTile, HomeCard { background-color: var(--lcd); border-width: 0pt; box-shadow: none; }
+  HomeCard { -sg-shelf-style: spotify; }
+  /* the songs of "Your recent rotation", on the list's LCD */
+  RecentRow { background-color: var(--lcd); }
+  RecentRow:playing { background-color: #0000A8; }
+  RecentRow Label { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--lcd-text); }
+}

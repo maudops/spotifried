@@ -1,0 +1,23 @@
+{
+  "colors": {
+    "accent": "#5B8CFF",
+    "background": "#05070F",
+    "destructive": "#FF5C6C",
+    "surface": "#141A2B",
+    "surfaceRaised": "#1E2740",
+    "textSecondary": "#9AA6C7"
+  },
+  "layout": {
+    "density": "comfortable",
+    "homeColumns": 0,
+    "libraryColumns": 0,
+    "shape": "rounded"
+  },
+  "name": "Midnight Glass",
+  "settings": {
+    "spotifyglass.redesign.glass.blur": 40,
+    "spotifyglass.redesign.glass.hairline": 12,
+    "spotifyglass.redesign.glass.opacity": 8
+  },
+  "spotifriedTheme": 2
+}

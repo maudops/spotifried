@@ -1,0 +1,4 @@
+100644 2294917f6c3682d7a4cd6b0b9219b7701401ff75 0	extension/LiveActivity/Info.plist
+100644 3b1ea3ae0265bc7db5582fc9165c0efcd1d32b6a 0	extension/LiveActivity/LiveActivityWidget.swift
+100644 e0d289e26a00899d953c0aa1aac88e994cf49ad3 0	tweak/Sources/Shared/LiveActivity/AppShortcuts.swift
+100644 ef55f22655b0f3cf47edf098f7efab02b60e2286 0	tweak/Sources/Shared/LiveActivity/LiveActivityShared.swift

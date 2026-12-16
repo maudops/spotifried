@@ -1,0 +1,94 @@
+/* Every glass button of the redesign as a raised steel key, and iOS's back button with them. */
+GlassKey { -sg-bevel: raised; background-color: var(--button); }
+BarButton { -sg-bevel: raised; background-color: var(--button); }
+
+/* Playlists, albums and artists as the player's two windows. On top the player: a panel with a grooved title bar, the
+   cover in a sunken frame, the name on an LCD with the analyser running under it, and the keys in a row. Under it the
+   playlist editor: its keys (Add, Edit, Sort), then the tracks in lime on one black list, the playing one selected in
+   blue as that editor did. */
+@screen playlist, album, artist {
+  PageField, AlbumHeader, ArtistPage { background-color: var(--chassis); }
+  /* any other line of Spotify's on an artist (its "You liked" row): first, so every named part below still wins */
+  ArtistPage Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+  HeaderPanel { background-color: var(--panel); -sg-bevel: raised; }
+  HeaderBar { background-color: var(--chassis); border-color: #B8A86A; font-family: "Silkscreen"; font-size: 11pt; letter-spacing: 2pt; color: #E4E4EE; }
+  PageCover { -sg-artwork: square; border-width: 2pt; border-color: var(--bevel-dark); }
+  HeaderDisplay { background-color: var(--lcd); -sg-bevel: sunken; color: var(--lcd-text); }
+  HeaderTitle { font-family: "Silkscreen"; font-size: 18pt; text-transform: uppercase; color: var(--lcd-text); }
+  HeaderDetail { font-family: "Silkscreen"; font-size: 11pt; text-transform: uppercase; color: var(--amber); }
+  PlayCapsule { -sg-bevel: raised; background-color: var(--button); font-family: "Silkscreen"; font-size: 16pt; text-transform: uppercase; color: var(--lcd-text); }
+  PlayCapsule:pressed { -sg-bevel: sunken; background-color: var(--bevel-dark); }
+
+  CurationPillGlass { opacity: 0; }
+  CurationPill { -sg-bevel: raised; background-color: var(--button); }
+  CurationPill:pressed { -sg-bevel: sunken; background-color: var(--bevel-dark); }
+  CurationPill Label { font-family: "Silkscreen"; font-size: 11pt; text-transform: uppercase; color: var(--lcd-text); }
+
+  TrackList { background-color: var(--chassis); }
+  TrackRow { -sg-material: solid; background-color: var(--lcd); }
+  TrackRow:pressed { background-color: #0F1A10; }
+  TrackRow:playing { background-color: #0000A8; }
+  TrackTitle { font-family: "Silkscreen"; text-transform: uppercase; font-size: 13pt; color: var(--lcd-text); }
+  TrackSubtitle { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-dim); }
+  TrackRow:playing TrackTitle { color: #FFFFFF; }
+  TrackRow:playing TrackSubtitle { color: #C8C8FF; }
+  TrackRow Image { -sg-artwork: square; border-width: 1pt; border-color: var(--bevel-light); }
+  ExplicitBadge { opacity: 0.6; }
+  ShuffleButton { -sg-bevel: raised; background-color: var(--button); color: var(--lcd-text); }
+  MoreButton { background-color: transparent; }
+  MoreButton Icon { color: var(--lcd-dim); }
+  PageSearch { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+  SectionHeading { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 2pt; font-size: 14pt; color: var(--amber); }
+  /* an album's foot: its length and copyright, as the editor's status line */
+  [id="Album.ConsumptionExperience"] Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-dim); }
+  [id="Album.Copyright"] Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: #A8A8BC; }
+}
+/* An artist's songs and releases are Spotify's own rows, not drawn over as the editor's: their words in the editor's
+   pixels, the title in lime and the line under it in amber, and the section's footer button as a key's label. */
+@screen artist {
+  [id="Components.UI.RetrievalRowElementUI_Loaded"] Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+  [id="RetrievalRowElementUI.Subtitle.Label"] Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--amber); }
+  [id="Components.UI.ListSectionFooter.Button"] Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+}
+@screen queue {
+  TrackRow { background-color: var(--lcd); border-width: 1pt; border-color: var(--panel-raised); }
+  TrackTitle { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+  TrackSubtitle { color: var(--lcd-dim); }
+  TrackRow:playing TrackTitle { color: var(--amber); }
+}
+/* A song's menu as another of the player's windows: the title bar where the grabber was, the song on the LCD, and the
+   choices in lime on one black list, the pressed one selected in blue. No @screen: it opens over any of them. */
+SongMenu { background-color: var(--panel); -sg-bevel: raised; }
+SongMenuBar { background-color: var(--chassis); font-family: "Silkscreen"; font-size: 11pt; letter-spacing: 2pt; color: #E4E4EE; }
+SongMenuHeader { background-color: var(--lcd); -sg-bevel: sunken; }
+SongMenuList { background-color: var(--lcd); -sg-bevel: sunken; }
+SongMenuRow:pressed { background-color: #0000A8; }
+SongMenu Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+SongMenuRow:pressed Label { color: #FFFFFF; }
+SongMenuHeader SongMenuDetail { font-size: 11pt; color: var(--amber); }
+SongMenuIcon { color: var(--amber); }
+SongMenuHeader Image { -sg-artwork: square; border-width: 1pt; border-color: var(--bevel-light); }
+
+/* the side menu and Spotify's settings: steel panels with pixel labels */
+@screen side-menu {
+  SideMenu { background-color: var(--chassis); }
+  SideMenu Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; letter-spacing: 1pt; color: var(--lcd-text); }
+  SideMenuRow { background-color: var(--panel); border-width: 1pt; border-color: var(--bevel-light); box-shadow: 1pt 1pt 0 var(--bevel-dark); }
+  SideMenuRow Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; letter-spacing: 1pt; color: var(--lcd-text); }
+  SideMenuRow Icon { color: var(--amber); }
+}
+@screen settings {
+  SettingsList { background-color: var(--chassis); }
+  /* docs/concepts/menus/index.html, Amp's Settings: pixel rows, amber glyphs */
+  SettingsList Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; letter-spacing: 1pt; color: var(--lcd-text); }
+  SettingsList Icon { color: var(--amber); }
+}
+
+/* every sheet Spotify slides up (the queue, Saved in) and the tweak's own ⋯ menu: steel panels with pixel labels */
+Sheet { background-color: var(--panel); }
+Sheet Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+PlayerMenu { background-color: var(--panel); border-width: 1pt; border-color: var(--bevel-light); }
+PlayerMenu Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+/* Encore's chips (a playlist's filters): keys */
+Chip { background-color: var(--button); border-width: 1pt; border-color: var(--bevel-light); }
+Chip Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: #E4E4EE; }

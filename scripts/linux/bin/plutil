@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# Linux stand-in for the two plutil forms the build uses:
+#   plutil -extract <key.path> raw -o - <file>     prints a value
+#   plutil -convert binary1|xml1 <file>            rewrites the file
+import plistlib, sys
+
+args = sys.argv[1:]
+if len(args) >= 5 and args[0] == '-extract' and args[2] == 'raw' and args[3] == '-o' and args[4] == '-':
+    with open(args[-1], 'rb') as f:
+        value = plistlib.load(f)
+    for part in args[1].split('.'):
+        try:
+            value = value[int(part)] if isinstance(value, list) else value[part]
+        except (KeyError, IndexError, ValueError, TypeError):
+            sys.exit(f'plutil: no value at {args[1]}')
+    print(str(value).lower() if isinstance(value, bool) else value)
+elif len(args) == 3 and args[0] == '-convert' and args[1] in ('binary1', 'xml1'):
+    with open(args[2], 'rb') as f:
+        value = plistlib.load(f)
+    with open(args[2], 'wb') as f:
+        plistlib.dump(value, f, fmt=plistlib.FMT_BINARY if args[1] == 'binary1' else plistlib.FMT_XML)
+else:
+    sys.exit('plutil (Linux): only -extract <key> raw -o - <file> and -convert binary1|xml1 <file>')

@@ -1,0 +1,23 @@
+/* Search as the player's file browser: an LCD field to type into, the categories as bevelled steel keys with pixel
+   labels (their tilted art off: a key, not a poster). */
+@screen search {
+  SearchView { background: none; background-color: var(--chassis); }
+  SearchField {
+    -sg-component: spotify;
+    background-color: var(--lcd); border-width: 1pt; border-color: var(--bevel-light);
+    box-shadow: 1pt 1pt 0 var(--bevel-dark); font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text);
+  }
+  CategoryPlate { visibility: hidden; }   /* Spotify's coloured plate tinted every key */
+  CategoryCard {
+    -sg-material: solid; background-color: var(--panel-raised);
+    border-width: 1pt; border-color: var(--bevel-light); box-shadow: 2pt 2pt 0 var(--bevel-dark);
+  }
+  CategoryCard:pressed { background-color: var(--bevel-dark); box-shadow: none; }
+  CategoryCard Image { visibility: hidden; }
+  CategoryCard Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; letter-spacing: 1pt; color: var(--lcd-text); }
+}
+@screen category, search-recents {
+  TrackRow, RecentRow { background-color: var(--lcd); border-width: 1pt; border-color: var(--panel-raised); }
+  TrackTitle { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; color: var(--lcd-text); }
+  TrackSubtitle { color: var(--lcd-dim); }
+}

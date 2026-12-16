@@ -1,0 +1,70 @@
+/* Lucid: clear glass, colour from the song, big and round.
+   Exercises: clear glass with a fallback (@supports), the accent following the song, states (:pressed, :selected,
+   :playing) with transitions, a rounded family across the app, Home's shelves reordered and drawn large, and the
+   grids' columns and gaps. */
+
+@import "home.css";
+@import "library.css";
+
+:root {
+  --accent: song;
+  --clear: alpha(white, 3%);
+  --rim: alpha(white, 18%);
+  --rim-big: alpha(white, 28%);
+  --kind: glass-clear;
+  --progress: fill;
+  --round: 18pt;   /* 28 made the 58 pt tiles pills */
+}
+
+@palette {
+  base: #000000;
+  surface: #141414;
+  surface-raised: #1C1C1C;
+  text-secondary: #C9C9D1;
+  destructive: #FF5A7A;
+  green: var(--accent);
+}
+
+TabBar { -sg-component: glass-tab-bar; }
+SearchField { -sg-component: glass-search-field; border-radius: 999pt; }
+/* the bar is the progress: it fills with the song's colour from the left, like a glass */
+MiniPlayer { -sg-component: glass-now-playing-bar; -sg-progress: var(--progress); border-radius: 999pt; }
+Player { -sg-component: redesigned-player; -sg-player-background: fluid; }   /* the song's colours behind it (it was plain black) */
+LyricsList { -sg-component: karaoke-lyrics; }
+
+Label { font-family: system-rounded; }
+PageTitle { font-family: system-rounded; font-size: 42pt; }
+SectionHeading { font-weight: 900; font-size: 28pt; letter-spacing: -0.6pt; }
+
+/* clear glass where iOS 26 draws it; a light frost where it does not */
+ShortcutTile, HomeCard, CategoryCard, HomeFilterChip {
+  -sg-material: blur;
+  backdrop-filter: blur(12pt);
+  background-color: var(--clear);
+  border-width: 1pt;
+  border-color: var(--rim);
+  border-radius: var(--round);
+  transition: opacity 0.18s ease-out, border-color 0.25s ease-in-out;
+}
+@supports glass {
+  ShortcutTile, HomeCard, CategoryCard, HomeFilterChip, MiniPlayer { -sg-material: var(--kind); }
+}
+
+ShortcutTile:pressed, HomeCard:pressed, CategoryCard:pressed, LibraryRow:pressed { opacity: 0.72; }
+ShortcutTile:playing { border-color: #FFFFFF; border-width: 2pt; }
+HomeFilterChip:selected { background-color: #FFFFFF; color: black; }   /* a rule cannot take the song's colour yet */
+
+@screen search {
+  CategoryCard { border-radius: 32pt; }
+}
+@screen player {
+  Player { -sg-player-background: colors; }
+  PlayerCover { -sg-artwork: rounded; border-radius: 36pt; }
+  LyricsLine { font-family: system-rounded; -sg-lyrics-align: left; -sg-lyrics-scale: 1.12; -sg-lyrics-unsung: 0.4; }
+}
+
+/* Increase Contrast: clear glass becomes a frost with a solid rim (the engine handles Reduce Transparency and
+   Reduce Motion: no blur, no transitions) */
+@media (prefers-contrast: more) {
+  ShortcutTile, HomeCard, CategoryCard, HomeFilterChip { background-color: alpha(white, 14%); border-color: alpha(white, 55%); }
+}

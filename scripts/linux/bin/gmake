@@ -1,0 +1,3 @@
+#!/bin/sh
+# GNU make is plain `make` on Linux.
+exec make "$@"

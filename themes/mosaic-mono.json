@@ -1,0 +1,19 @@
+{
+  "colors": {
+    "accent": "#F5F5F5",
+    "background": "#000000",
+    "destructive": "#E5484D",
+    "surface": "#161616",
+    "surfaceRaised": "#222222",
+    "textSecondary": "#A0A0A0"
+  },
+  "layout": {
+    "density": "compact",
+    "homeColumns": 3,
+    "libraryColumns": 4,
+    "shape": "square"
+  },
+  "name": "Mosaic Mono",
+  "settings": {},
+  "spotifriedTheme": 2
+}

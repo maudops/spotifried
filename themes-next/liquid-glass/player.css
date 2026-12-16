@@ -1,0 +1,6 @@
+/* The redesigned player and its lyrics (Player and Lyrics Style pages' defaults). */
+@screen player {
+  Player { -sg-player-background: fluid; }
+  PlayerCover { -sg-artwork: rounded; border-radius: 12pt; }
+  LyricsLine { -sg-lyrics-align: left; -sg-lyrics-unsung: 0.3; -sg-lyrics-scale: 1; -sg-lyrics-backing: source; }
+}

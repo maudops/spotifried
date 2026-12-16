@@ -1,0 +1,22 @@
+{
+  "colors": {
+    "accent": "#FF8FB1",
+    "background": "#0E0709",
+    "destructive": "#FF4D6D",
+    "surface": "#261419",
+    "surfaceRaised": "#331C22",
+    "textSecondary": "#D4AEB8"
+  },
+  "layout": {
+    "density": "roomy",
+    "homeColumns": 1,
+    "libraryColumns": 2,
+    "shape": "circle"
+  },
+  "name": "Bubblegum",
+  "settings": {
+    "spotifyglass.redesign.glass.opacity": 10,
+    "spotifyglass.redesign.glass.tint": 1
+  },
+  "spotifriedTheme": 2
+}

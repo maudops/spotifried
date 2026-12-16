@@ -1,0 +1,4 @@
+/* Spotify: the classic look (theme.json base: classic). Spotify's own screens, the mod's tweaks on them; nothing
+   restyled here. Add rules below to change it. */
+
+:root { --look: classic; }   /* one rule: the two parsers describe an empty sheet differently (cparse_check) */

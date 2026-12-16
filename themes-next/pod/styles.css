@@ -1,0 +1,136 @@
+/* Pod: the app as a click-wheel music player of 2004 (docs/concepts/ipod/index.html). Spotify's window is the
+   player's little screen and the wheel is drawn under it (Redesigned/Pod/). These rules are the screen: white lists,
+   black words in Helvetica, grey second lines, a hairline under each row and the highlight bar on the one that plays.
+   The Look option (White or Black) changes the face and the highlight (App/Themes/ThemeOptions.m). */
+
+@import "home.css";
+
+:root {
+  --lcd: #FFFFFF;
+  --ink: #000000;
+  --ink-dim: #6B6B6B;
+  --sep: #D9D9D9;
+  --strip: #EEF1F4;        /* section headings, a band across the screen */
+  --hi: #1A6FD1;           /* the highlight bar */
+  --hi-ink: #FFFFFF;
+  --key: #1A6FD1;
+}
+
+@palette {
+  base: var(--lcd);
+  surface: var(--lcd);
+  surface-raised: var(--strip);
+  text: var(--ink);
+  text-secondary: var(--ink-dim);
+  destructive: #C8102E;
+  green: #1766C4;          /* the highlight blue a step darker: Spotify writes its accent as text, 4.96:1 on the grey strip (#1A6FD1 4.37) */
+}
+
+* { border-radius: 0; box-shadow: none; -sg-material: none; }
+Label { font-family: "Helvetica Neue"; color: var(--ink); letter-spacing: 0; }
+Icon { color: var(--ink); }
+PlayIndicator { visibility: hidden; }
+Image { -sg-artwork: square; }
+SponsoredLabel, WatchFeed { visibility: collapse; }
+
+ShortcutTile, HomeCard { background-color: transparent; }
+CategoryCard, HomeFilterChip, LibraryRow, LibraryCard, RecentRow, SearchField { background-color: transparent; border-width: 0; }
+CategoryCard:pressed, LibraryRow:pressed, LibraryCard:pressed { background-color: var(--hi); }
+CategoryCard:pressed Label, LibraryRow:pressed Label, LibraryCard:pressed Label { color: var(--hi-ink); }
+HomeFilterChip { border-width: 1pt; border-color: #A7ADB3; }
+HomeFilterChip:selected { background-color: var(--hi); border-color: var(--hi); color: var(--hi-ink); }
+
+/* the bars are the face's: the tabs are the wheel's main menu, the now playing bar a strip on the screen */
+TabBar { -sg-component: spotify; background-color: var(--lcd); }
+MiniPlayer { -sg-component: spotify; background-color: var(--strip); border-width: 0; }
+MiniPlayer Label { color: var(--ink); }
+
+PageTitle { font-size: 22pt; font-weight: 700; color: var(--ink); }
+SectionHeading { font-size: 13pt; font-weight: 700; color: #5A6470; text-transform: uppercase; }
+ShowAllButton { color: var(--ink-dim); }
+ProfileButton { visibility: hidden; }
+
+GlassKey, BarButton { -sg-material: solid; background-color: var(--strip); border-width: 1pt; border-color: #A7ADB3; }
+GlassKey Icon, BarButton Icon { color: var(--ink); }
+
+@screen search {
+  SearchView { background: none; background-color: var(--lcd); }
+  SearchField { -sg-component: spotify; background-color: var(--lcd); color: var(--ink); border-width: 1pt; border-color: #9AA0A6; }
+  CategoryPlate { visibility: hidden; }
+  CategoryCard Image { visibility: hidden; }
+  CategoryCard { grid-template-columns: repeat(1, 1fr); height: 36pt; gap: 0; }
+  CategoryCard Label { font-size: 16pt; font-weight: 700; color: var(--ink); }
+  /* the categories are one list a row tall; Spotify's section headings kept their grid's places and sat on the rows */
+  SectionHeading, ShowAllButton { visibility: hidden; }
+}
+@screen category, search-recents {
+  TrackRow, RecentRow { background-color: transparent; }
+  TrackTitle { color: var(--ink); }
+  TrackSubtitle { color: var(--ink-dim); }
+}
+@screen library {
+  LibraryView, LibraryList { background-color: var(--lcd); }
+  LibraryHeader { background-color: var(--lcd); }
+  LibraryList { -sg-component: list-rows; grid-template-columns: repeat(1, 1fr); gap: 0; }
+  LibraryTitle { font-size: 17pt; font-weight: 700; color: var(--ink); }
+  LibraryRow Label, LibraryCard Label { color: var(--ink); }
+  PinIcon { color: var(--hi); }
+}
+@screen playlist, album, artist {
+  PageField, AlbumHeader, ArtistPage, TrackList { background-color: var(--lcd); }
+  HeaderPanel, HeaderDisplay { background-color: var(--strip); }
+  HeaderBar { background-color: var(--strip); color: var(--ink); }
+  HeaderTitle { font-size: 18pt; font-weight: 700; color: var(--ink); }
+  HeaderDetail { font-size: 12pt; color: var(--ink-dim); }
+  PlayCapsule { -sg-material: solid; background-color: var(--key); color: var(--hi-ink); }
+  PlayCapsule Label, PlayCapsule Icon { color: var(--hi-ink); background-color: var(--key); }
+  CurationPillGlass { opacity: 0; }
+  CurationPill { -sg-material: solid; background-color: var(--strip); border-width: 1pt; border-color: #A7ADB3; }
+  CurationPill Label { color: var(--ink); }
+  TrackRow { -sg-material: none; background-color: transparent; }
+  TrackRow:pressed { background-color: var(--hi); }
+  TrackRow:playing { background-color: var(--hi); }
+  TrackTitle { font-size: 16pt; font-weight: 700; color: var(--ink); }
+  TrackSubtitle { font-size: 13pt; color: var(--ink-dim); }
+  TrackRow:playing TrackTitle, TrackRow:playing TrackSubtitle, TrackRow:pressed TrackTitle { color: var(--hi-ink); }
+  ShuffleButton { -sg-material: solid; background-color: var(--strip); border-width: 1pt; border-color: #A7ADB3; color: var(--ink); }
+  MoreButton { background-color: transparent; }
+  MoreButton Icon { color: var(--ink-dim); }
+  PageSearch { color: var(--ink); }
+}
+@screen queue {
+  TrackRow { background-color: transparent; }
+  TrackTitle { font-size: 16pt; font-weight: 700; }
+  TrackRow:playing { background-color: var(--hi); }
+  TrackTitle { color: var(--ink); }
+  TrackSubtitle { color: var(--ink-dim); }
+  TrackRow:playing TrackTitle { color: var(--hi-ink); }
+}
+SongMenu, Sheet { background-color: var(--lcd); }
+PlayerMenu { background-color: var(--lcd); }
+SongMenuBar { background-color: var(--strip); color: var(--ink); }
+SongMenuHeader, SongMenuList { background-color: var(--lcd); }
+SongMenuRow:pressed { background-color: var(--hi); }
+SongMenu Label { font-size: 16pt; font-weight: 700; color: var(--ink); }
+SongMenuRow:pressed Label { color: var(--hi-ink); }
+SongMenuHeader SongMenuDetail { font-size: 13pt; font-weight: 400; color: var(--ink-dim); }
+SongMenuIcon { color: var(--ink); }
+@screen side-menu {
+  SideMenu { background-color: var(--lcd); }
+  SideMenuRow { background-color: transparent; }
+  SideMenuRow Label { color: var(--ink); }
+}
+@screen settings {
+  SettingsList { background-color: var(--lcd); }
+}
+@screen player {
+  Player { -sg-component: redesigned-player; -sg-player-background: black; background-color: var(--lcd); }
+  Player Label { color: var(--ink); }
+  PlayerSlider { color: var(--hi); }
+  PlayerPlay { -sg-material: solid; background-color: var(--key); color: var(--hi-ink); }
+  PlayerPlay Icon { color: var(--hi-ink); background-color: var(--key); }
+  PlayerGlyphButton, QueueButton, DeviceButton { -sg-material: none; background-color: transparent; color: var(--ink); }
+  PlayerGlyphButton Icon, QueueButton Icon, DeviceButton Icon { color: var(--ink); }
+  LyricsLine { font-size: 20pt; -sg-lyrics-align: left; -sg-lyrics-unsung: 0.35; -sg-lyrics-scale: 1; }
+  LyricsLine:playing { color: var(--hi); }
+}

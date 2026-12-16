@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Linux stand-in for the ad-hoc signing the build does (codesign -f -s - <binary or bundle>): ldid signs the binary,
+# a bundle's being its CFBundleExecutable.
+set -euo pipefail
+TARGET="${*: -1}"
+if [ -d "$TARGET" ]; then
+  EXE="$(plutil -extract CFBundleExecutable raw -o - "$TARGET/Info.plist")"
+  TARGET="$TARGET/$EXE"
+fi
+exec ldid -S "$TARGET"

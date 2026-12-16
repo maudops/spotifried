@@ -1,0 +1,21 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Spotify",
+  "author": "Spotifried",
+  "version": "1.0.0",
+  "base": "classic",
+  "look": "dark",
+  "description": "Spotify's own screens, with the mod's tweaks on them.",
+  "license": "CC0-1.0",
+  "minEngine": 1,
+  "swatches": [
+    "#121212",
+    "#1F1F1F",
+    "#1ED760",
+    "#FFFFFF"
+  ],
+  "tags": [
+    "classic",
+    "spotify"
+  ]
+}

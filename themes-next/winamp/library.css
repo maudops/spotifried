@@ -1,0 +1,17 @@
+/* Library as the media library window: a steel header with a pixel title, the filters as small keys, every item an LCD
+   row with its cover in a bevelled frame and its name in lime pixel capitals. */
+@screen library {
+  LibraryView { background-color: var(--chassis); }
+  LibraryHeader { background-color: var(--panel); border-width: 1pt; border-color: var(--bevel-light); }
+  LibraryTitle { font-family: "Silkscreen"; text-transform: uppercase; font-size: 18pt; letter-spacing: 2pt; color: var(--amber); }
+  LibraryFilters { font-family: "Silkscreen"; text-transform: uppercase; font-size: 11pt; color: var(--lcd-text); }
+  LibraryList { background-color: var(--chassis); }
+  LibraryRow, LibraryCard {
+    -sg-material: solid; background-color: var(--lcd);
+    border-width: 1pt; border-color: var(--panel-raised); box-shadow: 1pt 1pt 0 #6E7888;
+  }
+  LibraryRow:pressed, LibraryCard:pressed { background-color: #0F1A10; }
+  LibraryRow Label, LibraryCard Label { font-family: "Silkscreen"; text-transform: uppercase; font-size: 12pt; letter-spacing: 1pt; color: var(--lcd-text); }
+  LibraryRow Image, LibraryCard Image { -sg-artwork: square; border-width: 2pt; border-color: var(--bevel-light); box-shadow: 1pt 1pt 0 var(--bevel-dark); }
+  PinIcon { color: var(--amber); }
+}

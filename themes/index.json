@@ -1,0 +1,89 @@
+{
+  "spotifriedThemes": 1,
+  "themes": [
+    {
+      "name": "Midnight Glass",
+      "author": "Spotifried",
+      "description": "Navy glass with blue light, a touch more blur on every card.",
+      "file": "midnight-glass.json",
+      "colors": {
+        "accent": "#5B8CFF",
+        "background": "#05070F",
+        "surface": "#141A2B",
+        "surfaceRaised": "#1E2740",
+        "textSecondary": "#9AA6C7",
+        "destructive": "#FF5C6C"
+      }
+    },
+    {
+      "name": "Mosaic Mono",
+      "author": "Spotifried",
+      "description": "Square everything, three tile columns, four in the Library, packed tight.",
+      "file": "mosaic-mono.json",
+      "colors": {
+        "accent": "#F5F5F5",
+        "background": "#000000",
+        "surface": "#161616",
+        "surfaceRaised": "#222222",
+        "textSecondary": "#A0A0A0",
+        "destructive": "#E5484D"
+      }
+    },
+    {
+      "name": "Bubblegum",
+      "author": "Spotifried",
+      "description": "Round covers and pills, one roomy column of shortcuts, pink glass.",
+      "file": "bubblegum.json",
+      "colors": {
+        "accent": "#FF8FB1",
+        "background": "#0E0709",
+        "surface": "#261419",
+        "surfaceRaised": "#331C22",
+        "textSecondary": "#D4AEB8",
+        "destructive": "#FF4D6D"
+      }
+    },
+    {
+      "name": "Cinema Amber",
+      "author": "Spotifried",
+      "description": "Every Home shelf drawn large, warm amber on black.",
+      "file": "cinema-amber.json",
+      "colors": {
+        "accent": "#FFB020",
+        "background": "#0A0702",
+        "surface": "#211A0E",
+        "surfaceRaised": "#2E2414",
+        "textSecondary": "#C9B48F",
+        "destructive": "#F05D4B"
+      }
+    },
+    {
+      "name": "Aurora",
+      "author": "Spotifried",
+      "description": "Carries its own wallpaper: northern lights behind blurred glass.",
+      "file": "aurora.json",
+      "colors": {
+        "accent": "#4BE3B0",
+        "background": "#04060E",
+        "surface": "#101826",
+        "surfaceRaised": "#182233",
+        "textSecondary": "#A3B6C9",
+        "destructive": "#FF5C6C"
+      }
+    },
+    {
+      "name": "Lyric Stage",
+      "author": "Spotifried",
+      "description": "Lyrics centred and large, inactive lines blurred away.",
+      "file": "lyric-stage.json",
+      "colors": {
+        "accent": "#FFFFFF",
+        "background": "#000000",
+        "surface": "#1A1A1A",
+        "surfaceRaised": "#262626",
+        "textSecondary": "#9E9E9E",
+        "destructive": "#E5484D"
+      }
+    }
+  ]
+}

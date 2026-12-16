@@ -1,0 +1,61 @@
+/* Apple Music (Liquid Glass until 0.97.0): the default theme. Its pages are built by code that asks for this theme
+   (Redesigned/Kit/SGRApple.h); what is here is its colours, and the redesign of 0.83.0 for the rest.
+   Every value here is the one SGRTokens.m, SGRTheme.m and the Appearance pages default to; a convenience row in
+   Appearance writes its change into user.css, which loads after this file. */
+
+@import "home.css";
+@import "player.css";
+
+:root {
+  --accent: #FA2D48;             /* its page offers others, and the song's */
+  --radius-card: 16pt;           /* Glass and shape > Corner radius */
+  --radius-cover: 8pt;
+  --radius-thumb: 6pt;
+  --radius-tile: 14pt;
+  --radius-pill: 12pt;
+  --glass-fill: alpha(white, 5%);       /* Glass opacity 5%, tint White */
+  --hairline: alpha(white, 7%);         /* Hairlines 7% */
+  --selected: #FFFFFF;
+}
+
+/* Spotify's palette, swapped where each colour is born (SGRAccent.x). */
+@palette {
+  base: #000000;
+  surface: #161618;
+  surface-raised: #1A1A1C;
+  text-secondary: #B3B3B3;
+  destructive: #E91429;
+  green: var(--accent);
+}
+
+/* The redesign's own views, switched on where they go. */
+TabBar { -sg-component: glass-tab-bar; }
+MiniPlayer { -sg-component: glass-now-playing-bar; border-radius: 24pt; }
+SearchField { -sg-component: glass-search-field; }
+Player { -sg-component: redesigned-player; }
+LyricsList { -sg-component: karaoke-lyrics; }
+AlbumHeader { -sg-component: music-app-hero; }
+
+/* The glass on tiles, cards, chips, the mini player and the search field is the redesign's own, drawn by its
+   components above (fill --glass-fill, hairline --hairline): this sheet describes the shipped look, so it adds no
+   second material on top. A theme that wants a different surface sets -sg-material and background-color here. */
+
+ShortcutTile { border-radius: var(--radius-tile); }
+HomeCard, CategoryCard { border-radius: var(--radius-card); }
+HomeFilterChip { border-radius: var(--radius-pill); }
+HomeFilterChip:selected { background-color: var(--selected); color: #000000; border-width: 0; }
+LibraryRow Image, TrackRow Image { border-radius: var(--radius-thumb); }
+
+SponsoredLabel, WatchFeed { visibility: collapse; }
+
+@screen library {
+  LibraryTitle { font-size: 34pt; font-weight: 700; }
+  LibraryRow { border-color: var(--hairline); }
+}
+
+/* Increase Contrast: stronger fills and edges on the glass (HIG, Liquid Glass: "Increase Contrast gets stronger
+   fills and borders"). Reduce Transparency and Reduce Motion need nothing here: the engine makes every blur
+   opaque and drops every transition by itself. */
+@media (prefers-contrast: more) {
+  ShortcutTile, HomeCard, CategoryCard, HomeFilterChip { background-color: alpha(white, 12%); border-color: alpha(white, 40%); }
+}

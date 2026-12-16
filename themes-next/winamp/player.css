@@ -1,0 +1,32 @@
+/* A song's player is the window at the end of this file; these rules are the podcasts' and the ads': the cover in a thick bevelled frame, the song's name and the times in lime LCD pixels, the transport as
+   raised steel keys, the visualiser behind, lyrics like a scrolling LCD title. */
+@screen player {
+  Player { -sg-player-background: still; background-color: var(--chassis); }
+  PlayerCover { -sg-artwork: square; border-width: 3pt; border-color: var(--bevel-light); box-shadow: 4pt 4pt 0 var(--bevel-dark); }
+  Player Label { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 1pt; color: var(--lcd-text); }
+  PlayerSlider { color: var(--amber); }
+  PlayerPlay, PlayerGlyphButton, QueueButton, DeviceButton {
+    background-color: var(--button); -sg-bevel: raised;
+    color: var(--lcd-text);
+  }
+  PlayerPlay:pressed { background-color: var(--bevel-dark); -sg-bevel: sunken; }
+
+  /* The window (Redesigned/Player/PlayerDeck.x): a grooved title bar between two keys, the time, the analyser and the
+     gliding title on an LCD, the cover between two level meters, the line being sung on a second LCD, and steel keys.
+     Each text rule names its element twice: alone, which the look reads at launch, and inside Player, which outranks
+     the Player Label rule above. */
+  PlayerDeck { background-color: var(--chassis); }
+  Player HeaderBar { background-color: var(--chassis); border-width: 1pt; border-color: var(--bevel-dark); }
+  PlayerDeckWindow { background-color: var(--panel); -sg-bevel: raised; }
+  PlayerDeckLCD { background-color: var(--lcd); -sg-bevel: sunken; }
+  PlayerDeckFrame { background-color: var(--lcd); border-width: 2pt; border-color: var(--bevel-light); }
+  PlayerDeckKey { background-color: var(--button); -sg-bevel: raised; }
+  PlayerDeckKey:pressed { background-color: var(--panel); -sg-bevel: sunken; }
+  PlayerDeckText, Player PlayerDeckText { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--lcd-text); }
+  PlayerDeckDetail, Player PlayerDeckDetail { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--amber); }
+  PlayerDeckDim, Player PlayerDeckDim { font-family: "Silkscreen"; text-transform: uppercase; letter-spacing: 0pt; color: var(--lcd-dim); }
+  Player PlayerDeckName { font-family: "Silkscreen"; font-size: 12pt; text-transform: uppercase; letter-spacing: 2pt; color: #E6E6F0; }
+
+  LyricsLine { font-family: "Silkscreen"; font-size: 18pt; text-transform: uppercase; -sg-lyrics-align: left; -sg-lyrics-unsung: 0.45; }
+  LyricsLine:playing { color: var(--lcd-text); }
+}

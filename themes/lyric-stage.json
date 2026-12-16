@@ -1,0 +1,32 @@
+{
+  "colors": {
+    "accent": "#FFFFFF",
+    "background": "#000000",
+    "destructive": "#E5484D",
+    "surface": "#1A1A1A",
+    "surfaceRaised": "#262626",
+    "textSecondary": "#9E9E9E"
+  },
+  "layout": {
+    "density": "comfortable",
+    "homeColumns": 0,
+    "libraryColumns": 0,
+    "shape": "rounded"
+  },
+  "lyrics": {
+    "spotifyglass.redesign.lyricsLayout.activeScale": 108,
+    "spotifyglass.redesign.lyricsLayout.alignment": 1,
+    "spotifyglass.redesign.lyricsLayout.backing": 1,
+    "spotifyglass.redesign.lyricsLayout.inactiveDim": 20,
+    "spotifyglass.redesign.lyricsLook": {
+      "blur": 2,
+      "glow": 1.2,
+      "size": 36,
+      "spacing": 30,
+      "wave": 1
+    }
+  },
+  "name": "Lyric Stage",
+  "settings": {},
+  "spotifriedTheme": 2
+}

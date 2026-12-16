@@ -1,0 +1,17 @@
+{
+  "spotifriedStyle": 1,
+  "name": "Apple Music",
+  "author": "Spotifried",
+  "version": "2.0.0",
+  "description": "Big covers, a red accent and black pages. Library starts with your lists, Search is a round button of its own, and the player's colours move with the song.",
+  "license": "Same as Spotifried",
+  "minEngine": 1,
+  "look": "dark",
+  "swatches": [
+    "#000000",
+    "#1F1F1F",
+    "#FA2D48",
+    "#98989F"
+  ],
+  "base": "liquid-glass"
+}

@@ -1,0 +1,8 @@
+/* Home as a process monitor (Redesigned/Home/HomeDeck.x, HomeTerm.m) on the look's plain paper. */
+@screen home {
+  HomeView { background: none; background-color: var(--paper); -sg-scroll-edge: none; }
+  HomeView { -sg-shelf-order: shortcuts, nft-home-recently-played, made-for-x, your-top-tracks-shuffled; -sg-shelf-hidden: "musicfeed-for-fans-of"; }
+  HomeCard { -sg-shelf-style: spotify; }
+  RecentRow { background-color: transparent; border-width: 0; }
+  RecentRow:playing { background-color: var(--sel-bg); }
+}

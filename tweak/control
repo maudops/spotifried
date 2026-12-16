@@ -1,0 +1,7 @@
+Package: com.spotipw
+Name: Spotifried
+Architecture: iphoneos-arm
+Description: Liquid Glass for the Spotify iOS app
+Maintainer: Spotifried
+Author: Spotifried
+Section: Tweaks
