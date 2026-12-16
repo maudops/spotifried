@@ -19,8 +19,8 @@ env:
   THEOS: ${{ github.workspace }}/theos
 
 jobs:
-  build:
-    runs-on: macos-latest
+  private-only:
+    runs-on: ubuntu-latest
     steps:
       - name: Refuse a public repository
         if: ${{ !github.event.repository.private }}
@@ -28,6 +28,10 @@ jobs:
           echo "::error::This repository is public, so the built IPA (with Spotify's app in it) would be downloadable by anyone signed in to GitHub. Make a private copy of the repo and run the workflow there (see the README)."
           exit 1
 
+  build:
+    needs: private-only
+    runs-on: macos-latest
+    steps:
       - uses: actions/checkout@v5
 
       - uses: levibostian/action-hide-sensitive-inputs@v1
