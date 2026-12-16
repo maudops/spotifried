@@ -62,13 +62,20 @@ Developer Mode (Settings → Privacy & Security) if iOS asks for it.
 
 ## Build with GitHub Actions (no Mac)
 
-1. Fork this repo.
-2. Put your decrypted IPA somewhere with a direct download link that you control.
-3. In your fork: **Actions → Build IPA from your own Spotify IPA → Run workflow**, paste the link, and keep
-   **Where to put the result** on `artifacts`.
-4. When the run finishes, download the IPA from the run's **Artifacts** and sideload it.
+Use a **private** copy of the repo, not a fork. A fork of a public repo is public, and anyone signed in to GitHub
+can download a public repo's build results, so the workflow refuses to run in one.
 
-The link is hidden in the run's log. Keep your fork private if the link should stay yours.
+1. Make a private copy: on GitHub, **+ → Import repository**, paste `https://github.com/maudops/spotifried`, name it,
+   and choose **Private**.
+2. Give it your decrypted Spotify 9.1.90 IPA, either:
+   - in your copy, create a release with the tag `spotify-ipa` and attach the IPA to it; or
+   - put the IPA somewhere with a direct download link and paste that link when you run the workflow.
+3. In your copy: **Actions → Build IPA from your own Spotify IPA → Run workflow**. It takes about 10 minutes.
+4. When the run finishes, download **Spotifried.ipa** from the run's **Artifacts** (kept 7 days), unzip it and
+   sideload the IPA.
+
+Builds on a private repo use your account's free Actions minutes and 500 MB of storage. If a run fails with "Artifact
+storage quota has been hit", delete old artifacts in your copy (Actions → a past run → Artifacts) and try again later.
 
 ## After installing
 

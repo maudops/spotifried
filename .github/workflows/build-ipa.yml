@@ -1,17 +1,19 @@
 name: Build IPA from your own Spotify IPA
 
+# Run this in a PRIVATE copy of the repo, never in a public one or a fork of the public repo: anyone signed in to
+# GitHub can download a public repository's artifacts, and the IPA built here carries Spotify's app.
+
 on:
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: "Direct link to a decrypted Spotify IPA (empty: the .ipa on this repo's spotify-ipa release)"
+        description: "Direct link to your decrypted Spotify 9.1.90 IPA. Empty: the .ipa on this repo's spotify-ipa release"
         required: false
         type: string
-      upload_method:
-        description: "Where to put the result"
-        default: artifacts
-        type: choice
-        options: [artifacts, filebin, both]
+      ipa_name:
+        description: "Only when the spotify-ipa release holds several IPAs: the file name to use"
+        required: false
+        type: string
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -20,6 +22,12 @@ jobs:
   build:
     runs-on: macos-latest
     steps:
+      - name: Refuse a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::This repository is public, so the built IPA (with Spotify's app in it) would be downloadable by anyone signed in to GitHub. Make a private copy of the repo and run the workflow there (see the README)."
+          exit 1
+
       - uses: actions/checkout@v5
 
       - uses: levibostian/action-hide-sensitive-inputs@v1
@@ -27,6 +35,11 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
+
+      - name: Check the SDK
+        run: |
+          ls "$(xcode-select -p)"/Platforms/iPhoneOS.platform/Developer/SDKs/ | grep -qE 'iPhoneOS(2[6-9]|[3-9][0-9])\.' \
+            || { echo "::error::This runner's Xcode has no iPhoneOS 26+ SDK; Spotifried needs one."; exit 1; }
 
       - uses: actions/checkout@v5
         with:
@@ -42,31 +55,28 @@ jobs:
       - name: Download IPA
         env:
           GH_TOKEN: ${{ github.token }}
+          IPA_URL: ${{ inputs.ipa_url }}
+          IPA_NAME: ${{ inputs.ipa_name }}
         run: |
           mkdir -p ipa
-          if [ -n "${{ inputs.ipa_url }}" ]; then
-            curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+          if [ -n "$IPA_URL" ]; then
+            curl -fsSL "$IPA_URL" -o ipa/spotify.ipa || { echo "::error::Could not download the IPA from the link. It must be a direct download link."; exit 1; }
           else
-            gh release download spotify-ipa --repo "${{ github.repository }}" --pattern '*.ipa' --output ipa/spotify.ipa
+            names="$(gh release view spotify-ipa --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -i '\.ipa$' || true)"
+            [ -n "$names" ] || { echo "::error::No IPA to build from. Either paste a direct link to your decrypted Spotify IPA, or create a release tagged spotify-ipa in this repo with the IPA attached."; exit 1; }
+            if [ -z "$IPA_NAME" ]; then
+              [ "$(printf '%s\n' "$names" | wc -l)" -eq 1 ] || { echo "::error::The spotify-ipa release has several IPAs; give the one to use in ipa_name: $(echo $names)"; exit 1; }
+              IPA_NAME="$names"
+            fi
+            gh release download spotify-ipa --repo "$GITHUB_REPOSITORY" --pattern "$IPA_NAME" --output ipa/spotify.ipa
           fi
-          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
+          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::The download is not an IPA."; exit 1 ;; esac
 
       - run: make release
 
       - uses: actions/upload-artifact@v5
-        if: inputs.upload_method != 'filebin'
         with:
           name: Spotifried.ipa
           path: out/*.ipa
           if-no-files-found: error
-
-      - name: Upload to filebin.net
-        if: inputs.upload_method != 'artifacts'
-        run: |
-          BIN="spotifyglass-${{ github.run_id }}"
-          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-          for f in out/*.ipa; do
-            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
+          retention-days: 7
