@@ -16,6 +16,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/Declutter/Declutter.h"
 #import "Settings/SGPage.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "DrawerArt.h"
 
 typedef NS_ENUM(NSInteger, SGRDrawerRow) { SGRRowProfile, SGRRowStats, SGRRowRecents, SGRRowUpdates, SGRRowMod, SGRRowSettings, SGRRowClose };
@@ -150,12 +151,6 @@ static void tapSpotify(UIView *root, SGRDrawerRow row) {
 
 #pragma mark - the drawing
 
-static UIFont *rounded(CGFloat size, UIFontWeight weight) {
-    UIFont *font = [UIFont systemFontOfSize:size weight:weight];
-    UIFontDescriptor *d = [font.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    return d ? [UIFont fontWithDescriptor:d size:size] : font;
-}
-
 static void drawText(NSString *text, CGRect rect, UIFont *font, UIColor *color, NSTextAlignment way) {
     if (!text.length) return;
     NSMutableParagraphStyle *p = [NSMutableParagraphStyle new];
@@ -201,7 +196,9 @@ static UIColor *rgba(uint32_t hex, CGFloat a) {
 @property (nonatomic, copy) NSString *name, *plan;
 @property (nonatomic, strong) UIImage *avatar, *cover;
 @property (nonatomic, copy) NSArray<NSNumber *> *rows;
+@property (nonatomic, copy) void (^onRow)(NSInteger row);   // a stand-in's taps, kept for the drawer to come
 - (void)refresh;
+- (void)go:(NSInteger)row;
 @end
 
 @implementation SGRDrawerArt {
@@ -234,6 +231,7 @@ static UIColor *rgba(uint32_t hex, CGFloat a) {
         [self addSubview:_back];
         _blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:style == SGRDrawerApple ? UIBlurEffectStyleSystemThinMaterialDark : UIBlurEffectStyleSystemUltraThinMaterialDark]];
         _blur.userInteractionEnabled = NO;
+        _blur.hidden = style == SGRDrawerLucid;   // its light is a picture already, so nothing is blurred live as it slides
         [self addSubview:_blur];
         _fade = [CAGradientLayer layer];
         _fade.colors = style == SGRDrawerApple ? @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor]
@@ -268,7 +266,7 @@ static UIColor *rgba(uint32_t hex, CGFloat a) {
         _blur.frame = _back.frame;
         _fade.frame = CGRectMake(0, 170, size.width, 250);
     } else if (_style == SGRDrawerLucid) {
-        _back.frame = CGRectInset(self.bounds, -60, -60);
+        _back.frame = self.bounds;
         _blur.frame = self.bounds;
         _fade.frame = CGRectMake(0, size.height * 0.5, size.width, size.height * 0.5);
     }
@@ -284,7 +282,16 @@ static UIColor *rgba(uint32_t hex, CGFloat a) {
 }
 
 - (void)refresh {
-    _back.image = _cover;
+    if (_style != SGRDrawerLucid) _back.image = _cover;
+    else if (!_cover) _back.image = SGRLucidNoArt().light;
+    else {
+        UIImage *cover = _cover;
+        __weak SGRDrawerArt *weak = self;
+        SGRLucidLight(cover, ^(UIImage *light) {
+            SGRDrawerArt *art = weak;
+            if (art && art->_cover == cover) art->_back.image = light;
+        });
+    }
     if (_dots && _dots.picture != _avatar) _dots.picture = _avatar;
     [self setNeedsDisplay];
 }
@@ -456,73 +463,110 @@ static NSString *version(void) { return [NSString stringWithFormat:@"Spotifried 
     [self hit:close row:SGRRowClose];
 }
 
-#pragma mark Lucid: glass windows in the song's room
+#pragma mark Lucid: the song's light, you and your week, plain rows (concept docs/concepts/lucid/sheets.html, 2026-12-21)
 
-- (void)glass:(CGRect)rect radius:(CGFloat)radius {
-    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:radius];
-    CGContextRef c = UIGraphicsGetCurrentContext();
-    CGContextSaveGState(c);
-    CGContextSetShadowWithColor(c, CGSizeMake(0, 24), 50, [UIColor colorWithWhite:0 alpha:0.45].CGColor);
-    [[UIColor colorWithWhite:1 alpha:0.09] setFill];
-    [path fill];
-    CGContextRestoreGState(c);
-    [[UIColor colorWithWhite:1 alpha:0.22] setStroke];
-    path.lineWidth = 1;
-    [path stroke];
+// This week at a glance: what the mod's own play log (Shared/ListeningStats) says was listened to on each of the last seven
+// days, today last. The log is read on a queue of its own (only its first two columns), at launch and as a drawer opens,
+// so the drawer never waits for it; an empty week draws nothing.
+static NSArray<NSNumber *> *sg_week;   // seven ms totals, oldest first
+static NSArray<NSString *> *sg_weekDays;
+static void readWeek(void (^done)(void)) {
+    static BOOL reading;
+    if (reading) return;
+    reading = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *text = [NSString stringWithContentsOfFile:[support stringByAppendingPathComponent:@"spoti.pw/Listening.tsv"] encoding:NSUTF8StringEncoding error:nil];
+        NSCalendar *calendar = NSCalendar.currentCalendar;
+        NSDate *today = [calendar startOfDayForDate:NSDate.date];
+        NSTimeInterval first = [[calendar dateByAddingUnit:NSCalendarUnitDay value:-6 toDate:today options:0] timeIntervalSince1970];
+        long long ms[7] = {0};
+        for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+            const char *c = line.UTF8String;
+            long long end = 0, played = 0;
+            if (!c || sscanf(c, "%lld\t%lld", &end, &played) != 2 || end < first) continue;
+            NSInteger day = [calendar components:NSCalendarUnitDay fromDate:today toDate:[NSDate dateWithTimeIntervalSince1970:end] options:0].day + 6;
+            if (day >= 0 && day < 7) ms[day] += played;
+        }
+        NSMutableArray *week = [NSMutableArray array], *names = [NSMutableArray array];
+        NSDateFormatter *format = [NSDateFormatter new];
+        format.dateFormat = @"EEEE";
+        for (NSInteger i = 0; i < 7; i++) {
+            [week addObject:@(ms[i])];
+            [names addObject:[format stringFromDate:[calendar dateByAddingUnit:NSCalendarUnitDay value:i - 6 toDate:today options:0]]];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            reading = NO;
+            BOOL changed = ![week isEqualToArray:sg_week ?: @[]];
+            sg_week = week;
+            sg_weekDays = names;
+            if (changed && done) done();
+        });
+    });
 }
-
-- (void)grabberUnder:(CGRect)rect {
-    CGFloat W = self.bounds.size.width;
-    [[UIColor colorWithWhite:1 alpha:0.42] setFill];
-    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(round((W - 64) / 2), CGRectGetMaxY(rect) + 10, 64, 6) cornerRadius:3] fill];
+__attribute__((constructor)) static void weekAhead(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (SGRedesignedUI() && [SGThemeNow() isEqualToString:@"Lucid"]) readWeek(nil);
+    });
+}
+static NSString *spoken(long long ms) {
+    long long minutes = ms / 60000;
+    return minutes >= 60 ? [NSString stringWithFormat:@"%lld h %lld min", minutes / 60, minutes % 60] : [NSString stringWithFormat:@"%lld min", MAX(1, minutes)];
 }
 
 - (void)drawLucid {
-    CGFloat W = self.bounds.size.width, top = self.top + 17;
-    UIColor *hot = rgba(0xFF5A62, 1);
-    CGRect card = CGRectMake(14, top, W - 28, 196);
-    [self glass:card radius:34];
-    CGRect face = CGRectMake(round((W - 82) / 2), top + 22, 82, 82);
-    CGContextRef c = UIGraphicsGetCurrentContext();
-    CGContextSaveGState(c);
-    CGContextSetShadowWithColor(c, CGSizeZero, 26, [hot colorWithAlphaComponent:0.55].CGColor);
-    [hot setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(face, -3, -3)] fill];
-    CGContextRestoreGState(c);
-    picture(_avatar, face, YES, NO);
-    drawText(_name, CGRectMake(card.origin.x, top + 110, card.size.width, 30), rounded(24, UIFontWeightBold), UIColor.whiteColor, NSTextAlignmentCenter);
-    CGRect pill = CGRectMake(round((W - 150) / 2), top + 150, 150, 34);
-    UIBezierPath *pillPath = [UIBezierPath bezierPathWithRoundedRect:pill cornerRadius:17];
-    [[UIColor colorWithWhite:1 alpha:_pressed == SGRRowProfile ? 0.24 : 0.09] setFill];
-    [pillPath fill];
-    [[UIColor colorWithWhite:1 alpha:0.22] setStroke];
-    [pillPath stroke];
-    drawText(@"View profile", pill, rounded(14, UIFontWeightMedium), UIColor.whiteColor, NSTextAlignmentCenter);
-    [self hit:card row:SGRRowProfile];
-    [self grabberUnder:card];
-
-    CGRect list = CGRectMake(14, CGRectGetMaxY(card) + 32, W - 28, 20 + 56 * _rows.count - 2);
-    [self glass:list radius:34];
+    CGFloat W = self.bounds.size.width, H = self.bounds.size.height, side = 24, y = self.top + 26;
+    UIColor *quiet = [UIColor colorWithWhite:1 alpha:0.6];
+    UIFont *title = SGRLucidTitleFont(25), *word = SGRLucidFont(18, UIFontWeightMedium), *small = SGRLucidFont(14.5, UIFontWeightMedium);
+    // you: the picture at the left, your name and View profile beside it
+    picture(_avatar, CGRectMake(side, y, 60, 60), YES, NO);
+    BOOL held = _pressed == SGRRowProfile;
+    drawText(_name, CGRectMake(side + 74, y + 5, W - 2 * side - 74, 32), title, UIColor.whiteColor, NSTextAlignmentLeft);
+    drawText(@"View profile", CGRectMake(side + 74, y + 37, W - 2 * side - 74, 19), small, held ? UIColor.whiteColor : quiet, NSTextAlignmentLeft);
+    [self hit:CGRectMake(0, y - 10, W, 80) row:SGRRowProfile];
+    y += 84;
+    __weak typeof(self) weakSelf = self;
+    readWeek(^{ [weakSelf refresh]; });
+    long long total = 0, most = 0;
+    NSInteger busiest = 6;
+    for (NSInteger i = 0; i < (NSInteger)sg_week.count; i++) {
+        long long ms = sg_week[i].longLongValue;
+        total += ms;
+        if (ms > most) most = ms, busiest = i;
+    }
+    if (total >= 60000) {   // seven slim bars, the busiest day lit, and what they add up to
+        CGFloat tall = 50, bar = 14, gap = 12;
+        for (NSInteger i = 0; i < 7; i++) {
+            CGFloat h = MAX(4, round(tall * sg_week[i].longLongValue / (double)most));
+            UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(side + i * (bar + gap), y + tall - h, bar, h) cornerRadius:MIN(7, h / 2)];
+            [(i == busiest ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.2]) setFill];
+            [path fill];
+        }
+        NSMutableAttributedString *line = [[NSMutableAttributedString alloc] initWithString:spoken(total) attributes:@{NSFontAttributeName : SGRLucidFont(13.5, UIFontWeightSemibold), NSForegroundColorAttributeName : UIColor.whiteColor}];
+        [line appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" this week \u00B7 most on %@", sg_weekDays[busiest]] attributes:@{NSFontAttributeName : SGRLucidFont(13.5, UIFontWeightMedium), NSForegroundColorAttributeName : quiet}]];
+        [line drawWithRect:CGRectMake(side, y + tall + 12, W - 2 * side, 18) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine context:nil];
+        [self hit:CGRectMake(0, y - 6, W, tall + 40) row:SGRRowStats];
+        y += tall + 50;
+    }
+    y += 8;
     for (NSUInteger i = 0; i < _rows.count; i++) {
         SGRDrawerRow row = _rows[i].integerValue;
-        CGRect r = CGRectMake(list.origin.x + 10, list.origin.y + 10 + 56 * i, list.size.width - 20, 54);
-        BOOL on = (NSInteger)row == _pressed;
-        if (on) {
-            [[UIColor colorWithWhite:1 alpha:0.14] setFill];
-            [[UIBezierPath bezierPathWithRoundedRect:r cornerRadius:27] fill];
+        CGRect r = CGRectMake(0, y, W, 58);
+        if ((NSInteger)row == _pressed) {
+            [[UIColor colorWithWhite:1 alpha:0.08] setFill];
+            UIRectFillUsingBlendMode(r, kCGBlendModeNormal);
         }
-        CGRect key = CGRectMake(r.origin.x + 8, r.origin.y + 8, 38, 38);
-        UIBezierPath *round_ = [UIBezierPath bezierPathWithOvalInRect:key];
-        [(on ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.09]) setFill];
-        [round_ fill];
-        [[UIColor colorWithWhite:1 alpha:0.22] setStroke];
-        [round_ stroke];
-        symbol(rowSymbol(row), key, 14, on ? rgba(0x111111, 1) : UIColor.whiteColor);
-        drawText(rowName(row), CGRectMake(r.origin.x + 60, r.origin.y, r.size.width - 70, 54), rounded(16, UIFontWeightRegular), UIColor.whiteColor, NSTextAlignmentLeft);
+        symbol(rowSymbol(row), CGRectMake(side, y, 24, 58), 17, [UIColor colorWithWhite:1 alpha:0.9]);
+        drawText(rowName(row), CGRectMake(side + 42, y, W - 2 * side - 42, 58), word, UIColor.whiteColor, NSTextAlignmentLeft);
+        if (i + 1 < _rows.count) {
+            [[UIColor colorWithWhite:1 alpha:0.14] setFill];
+            UIRectFillUsingBlendMode(CGRectMake(side + 42, y + 57.5, W - 2 * side - 42, 0.5), kCGBlendModeNormal);
+        }
         [self hit:r row:row];
+        y += 58;
     }
-    [self grabberUnder:list];
-    drawText(version(), CGRectMake(14, CGRectGetMaxY(list) + 28, W - 28, 16), rounded(12, UIFontWeightRegular), [UIColor colorWithWhite:1 alpha:0.62], NSTextAlignmentCenter);
+    CGFloat foot = MAX(y + 20, H - MAX(self.safeAreaInsets.bottom, 12) - 34);
+    drawText(version(), CGRectMake(side, foot, W - 2 * side, 18), SGRLucidFont(12.5, UIFontWeightMedium), [UIColor colorWithWhite:1 alpha:0.4], NSTextAlignmentLeft);
 }
 
 #pragma mark touch
@@ -557,6 +601,11 @@ static NSString *version(void) { return [NSString stringWithFormat:@"Spotifried 
     _pressed = -1;
     [self setNeedsDisplay];
     if (row < 0) return;
+    if (_onRow) _onRow(row);
+    else [self go:row];
+}
+
+- (void)go:(NSInteger)row {
     if (row == SGRRowClose) {
         UIViewController *presented = [self presentedController];
         SGTrace(@"drawer", @"close: dismissing %@", presented.class);
@@ -596,6 +645,55 @@ static NSString *planIn(UIView *root) {
     return [badge isKindOfClass:UILabel.class] ? ((UILabel *)badge).text : nil;
 }
 
+// What the last drawer showed, kept over a launch (the picture only within one): a new drawer is empty for its first
+// tenths, and the stand-in (DrawerLead.x) is drawn before Spotify has built anything.
+static NSString *const kLastKey = @"spotifyglass.redesign.drawer.last";
+static NSString *sg_lastName, *sg_lastPlan;
+static NSArray<NSNumber *> *sg_lastRows;
+static UIImage *sg_lastAvatar;
+
+static void readLast(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSDictionary *last = [NSUserDefaults.standardUserDefaults dictionaryForKey:kLastKey];
+        if (![last[@"name"] isKindOfClass:NSString.class] || ![last[@"rows"] isKindOfClass:NSArray.class]) return;
+        sg_lastName = last[@"name"];
+        sg_lastPlan = last[@"plan"];
+        sg_lastRows = last[@"rows"];
+    });
+}
+
+static void keepLast(NSString *name, NSString *plan, NSArray<NSNumber *> *rows, UIImage *avatar) {
+    if (avatar) sg_lastAvatar = avatar;
+    if (!name.length || ([name isEqualToString:sg_lastName] && [rows isEqualToArray:sg_lastRows] && (plan == sg_lastPlan || [plan isEqualToString:sg_lastPlan]))) return;
+    sg_lastName = name;
+    sg_lastPlan = plan;
+    sg_lastRows = rows;
+    NSMutableDictionary *last = [@{@"name" : name, @"rows" : rows} mutableCopy];
+    if (plan) last[@"plan"] = plan;
+    [NSUserDefaults.standardUserDefaults setObject:last forKey:kLastKey];
+}
+
+UIView *SGRDrawerArtStandIn(UIView *face, void (^onRow)(NSInteger row)) {
+    SGRDrawerStyle style = SGRDrawerStyleNow();
+    readLast();
+    if (style == SGRDrawerNone || !sg_lastName.length) return nil;
+    SGRDrawerArt *art = [[SGRDrawerArt alloc] initWithStyle:style];
+    art.name = sg_lastName;
+    art.plan = sg_lastPlan;
+    art.rows = sg_lastRows;
+    art.avatar = sg_lastAvatar ?: (face ? SGRTermPicture(face) : nil);
+    if (style == SGRDrawerApple || style == SGRDrawerLucid) art.cover = SGRNowPlayingArtwork(NULL, NULL);
+    art.onRow = onRow;
+    [art refresh];
+    return art;
+}
+
+void SGRDrawerArtGo(UIView *root, NSInteger row) {
+    SGRDrawerArt *art = objc_getAssociatedObject(root, &kArtKey);
+    [art go:row];
+}
+
 void SGRDrawerArtApply(UIView *root) {
     SGRDrawerStyle style = SGRDrawerStyleNow();
     if (style == SGRDrawerNone || !root) return;
@@ -619,6 +717,17 @@ void SGRDrawerArtApply(UIView *root) {
     NSString *plan = planIn(root);
     UIView *card = profileCard(root);
     UIImage *avatar = card ? SGRTermPicture(card) : nil;
+    readLast();
+    if (!name.length && sg_lastName.length) {   // nothing of Spotify's is in yet
+        name = sg_lastName;
+        plan = sg_lastPlan;
+        rows = [sg_lastRows mutableCopy];
+    } else {
+        // The badge comes a moment after the name: until then the last one, if it is the same account.
+        if (!plan && [name isEqualToString:sg_lastName]) plan = sg_lastPlan;
+        keepLast(name, plan, rows, avatar);
+    }
+    if (!avatar) avatar = art.avatar ?: sg_lastAvatar;
     UIImage *cover = style == SGRDrawerApple || style == SGRDrawerLucid ? SGRNowPlayingArtwork(NULL, NULL) : nil;
     BOOL changed = ![art.rows isEqualToArray:rows] || ![art.name isEqualToString:name] || (art.plan != plan && ![art.plan isEqualToString:plan])
                 || art.avatar != avatar || art.cover != cover;

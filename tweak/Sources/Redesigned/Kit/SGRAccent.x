@@ -1,3 +1,4 @@
+#import "Redesigned/Lucid/SGRLucid.h"
 #import <objc/runtime.h>
 #import "Core/Style/SGStyle.h"
 #import "Core/SGCore.h"
@@ -108,6 +109,8 @@ static void readSongAccent(void) {
     [SGRPalette paletteForImage:artwork request:request completion:^(SGRPalette *palette) {
         // The last of the flow colours is the cover's main colour overall (SGRPalette.m, flowColorsOf).
         UIColor *accent = readableAccent(palette.flowColors.lastObject);
+        // A grey cover left the last song's colour on the ticks (Mac, 0.102.76: green under a black cover); Lucid's are white.
+        if (!accent && SGRLucidTheme()) accent = [UIColor colorWithRed:0.95 green:0.95 blue:0.96 alpha:1];
         if (accent == sg_songAccent || [accent isEqual:sg_songAccent]) return;
         sg_songAccent = accent;
         SGRAccentChanged();

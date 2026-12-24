@@ -111,6 +111,12 @@ static NSArray<SGDSPEffect *> *effects(void) {
             slider(@"Limiter threshold", SGKeyDSPLimiterThreshold, @" dB"),
             slider(@"Limiter release", SGKeyDSPLimiterRelease, @" ms"),
         ]),
+        effect(SGKeyDSPVocals, @"Sing along", @"Turns the singer down", @"music.mic", @[
+            slider(@"Voice taken away", SGKeyDSPVocalsLevel, @"%"),
+        ]),
+        effect(SGKeyDSPBalance, @"Balance", @"More to the left or to the right ear", @"slider.horizontal.below.square.filled.and.square", @[
+            slider(@"Left to right", SGKeyDSPBalanceLevel, @"%"),
+        ]),
         effect(SGKeyDSPCompander, @"Multiband compander", @"Evens out or livens up the dynamics", @"rectangle.compress.vertical", @[
             row(SGDSPRowCurve, nil, SGKeyDSPCompanderGains),
             slider(@"Release", SGKeyDSPCompanderTime, @" s"),

@@ -702,7 +702,7 @@ static void podSearch(UICollectionView *list) {
         list.contentInset = inset;
         if (atTop) list.contentOffset = CGPointMake(list.contentOffset.x, -high);
     }
-    SGRRegridRows(list, round(kCategoryRow * k), 0, 0, 0);
+    SGRRegridRows(list, round(kCategoryRow * k), 0, 0.01, 0);   // no headings: at 0 they stay where Spotify has them, over the rows
     // what isn't a category (the "Discover something new" carousel, out/phone-tools/qsearch.tree:47) takes no room: the
     // concept's Search is the field over rows
     NSMutableDictionary<NSIndexPath *, NSNumber *> *heights = objc_getAssociatedObject(list, &kFieldKey) ?: [NSMutableDictionary dictionary];

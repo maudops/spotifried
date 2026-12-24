@@ -1,5 +1,5 @@
 @screen library {
   LibraryList { grid-template-columns: repeat(2, 1fr); gap: 14pt; }
-  LibraryRow Image { -sg-artwork: rounded; border-radius: 24pt; }
-  LibraryTitle { font-size: 42pt; font-weight: 900; }
+  LibraryRow Image { -sg-artwork: rounded; border-radius: 16pt; }
+  LibraryTitle { font-size: 34pt; font-weight: 700; }
 }

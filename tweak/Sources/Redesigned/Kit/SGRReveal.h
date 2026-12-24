@@ -15,6 +15,11 @@ extern const NSTimeInterval SGRRevealCap;   // 1.2
 // here: the theme's background.
 extern UIView *(*SGRRevealBackdrop)(void);
 
+// The cover tapped to open the page, or nil (Home/PageBackgrounds.x).
+extern UIImage *(*SGRRevealTapped)(void);
+// What covers the page until it is shown; nil after.
+UIView *SGRRevealCurtain(UIView *page);
+
 void SGRRevealHold(UIView *page, SGRRevealPart parts);
 void SGRRevealMark(UIView *page, SGRRevealPart part);
 BOOL SGRRevealWaitsFor(UIView *page, SGRRevealPart part);

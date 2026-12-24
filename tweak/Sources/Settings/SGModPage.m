@@ -575,6 +575,12 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
         if (!path) continue;   // on its way out
         SGModRow *row = [self rowAt:path];
         if (row.progress) showProgress(cell, row, YES);
+        // A row whose title follows what it shows (the people in a Web Jam).
+        UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+        if (row.refreshOn && row.title && [content isKindOfClass:UIListContentConfiguration.class] && content.text && ![content.text isEqualToString:row.title]) {
+            content.text = row.title;
+            cell.contentConfiguration = content;
+        }
         UILabel *label = (UILabel *)cell.accessoryView;
         if (!row.value || row.page || ![label isKindOfClass:UILabel.class]) continue;
         label.text = row.value();

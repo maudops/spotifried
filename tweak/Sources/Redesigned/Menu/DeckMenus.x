@@ -11,6 +11,7 @@
 //   sort: SPTSortingFilteringPickerViewController, SPTSortingFilteringRuleTableViewCell rows in
 //      SPTSortingFilteringPicker.tableview, the chosen one with a tick image; SPTSortingFilteringPicker.cancel.
 //   create: Encore ListRows (Components.UI.CreateMenuItemRow) saying "Name, detail" in a stack view.
+#import "Redesigned/Player/Player.h"
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -18,6 +19,8 @@
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "DeckSheet.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidMenu.h"
 
 @interface SGRRebuilt : NSObject
 @property (nonatomic, copy) NSString *what;
@@ -87,12 +90,36 @@ static void settle(UIViewController *vc, SGRRebuilt *state, NSString *row, int t
 // How tall each kind of sheet was last, so the empty one put up at the tap is the size its rows will be.
 static NSMutableDictionary<NSString *, NSNumber *> *lastHeights;
 
+static const NSTimeInterval kLook = 1 / 60.0;   // a frame between two looks at Spotify's rows
+static const int kLooks = 180;                  // 3 s of them
+
+static void tryShow(UIViewController *vc, SGRRebuilt *state, SGRSheetReader read, int tries);
+
+// The rows were taken as soon as two frames agreed on them: should more come after that, the sheet is read again.
+static void lookAgain(UIViewController *vc, SGRRebuilt *state, SGRSheetReader read) {
+    __weak UIViewController *weakVC = vc;
+    for (NSNumber *wait in @[@0.08, @0.25, @0.6]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIViewController *spotify = weakVC;
+            if (!spotify || state.revealed || state.picked || !state.filled || !state.sheet.window) return;
+            NSInteger had = state.seen;
+            if (read(spotify, [SGRDeckSheet new], state) || state.seen == 0 || state.seen == had) {
+                state.seen = had;
+                return;
+            }
+            SGLog(@"deck menu: %@ has %ld rows now, not %ld", state.what, (long)state.seen, (long)had);
+            state.filled = NO;
+            tryShow(spotify, state, read, 0);
+        });
+    }
+}
+
 static void tryShow(UIViewController *vc, SGRRebuilt *state, SGRSheetReader read, int tries) {
     if (!vc || state.revealed || state.filled) return;
     UIViewController *outer = outerOf(vc);
     if (!outer.presentingViewController || outer.isBeingDismissed) return;
     hideSpotify(vc);
-    SGRDeckSheet *sheet = state.sheet ?: [SGRDeckSheet new];
+    SGRDeckSheet *sheet = state.sheet ?: SGRLucidTheme() ? [SGRLucidMenu new] : [SGRDeckSheet new];
     if (vc.viewIfLoaded.window && read(vc, sheet, state)) {
         state.sheet = sheet;
         state.filled = YES;
@@ -111,9 +138,10 @@ static void tryShow(UIViewController *vc, SGRRebuilt *state, SGRSheetReader read
         if (!lastHeights) lastHeights = [NSMutableDictionary dictionary];
         lastHeights[state.what] = @(sheet.height);
         SGLog(@"deck menu: %@ rebuilt with %lu rows, %.2f s after Spotify's came", state.what, (unsigned long)sheet.names.count, CACurrentMediaTime() - state.at);
+        lookAgain(vc, state, read);
         return;
     }
-    if (tries >= 60) {
+    if (tries >= kLooks) {
         revealSpotify(vc, state, @"its rows did not come in 3 s");
         return;
     }
@@ -125,7 +153,7 @@ static void tryShow(UIViewController *vc, SGRRebuilt *state, SGRSheetReader read
         sheet.cancel = ^{ closeSpotify(weakVC); };
         [sheet showIn:vc.view.window];
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLook * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         tryShow(weakVC, state, read, tries + 1);
     });
 }
@@ -211,21 +239,31 @@ static BOOL readContextMenu(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuil
     [table layoutIfNeeded];
     NSInteger count = 0;
     for (NSInteger section = 0; section < table.numberOfSections; section++) count += [table numberOfRowsInSection:section];
-    // rows come in more than one go: taken once two looks a twentieth of a second apart agree
+    // rows come in more than one go: taken once two looks a frame apart agree, and looked at again after (lookAgain)
     BOOL settled = count > 0 && count == state.seen;
     state.seen = count;
     if (!settled) return NO;
     NSMutableArray<NSString *> *names = [NSMutableArray array], *details = [NSMutableArray array];
     NSMutableArray<dispatch_block_t> *fires = [NSMutableArray array];
     NSMutableIndexSet *off = [NSMutableIndexSet indexSet];
+    SGRLucidMenu *card = [sheet isKindOfClass:SGRLucidMenu.class] ? (SGRLucidMenu *)sheet : nil;
+    NSMutableArray *icons = [NSMutableArray array];
     void (^modRows)(UIView *) = ^(UIView *slot) {
         for (UIControl *control in SGRMenuModRowsIn(slot)) {
             [names addObject:control.accessibilityLabel];
             [details addObject:@""];
+            if (card) [icons addObject:SGRMenuGlyphIn(control, control.accessibilityLabel) ?: NSNull.null];
             __weak UIControl *weakControl = control;
             [fires addObject:^{ SGLog(@"deck menu: fired %@", SGRMenuFireControl(weakControl)); }];
         }
     };
+    // a row below the fold has not drawn its icon: the table, unseen, is made as tall as its rows while they are read
+    CGRect stood = table.frame;
+    if (card && table.contentSize.height > stood.size.height) {
+        table.frame = (CGRect){stood.origin, {stood.size.width, table.contentSize.height}};
+        [table layoutIfNeeded];
+        for (UITableViewCell *cell in table.visibleCells) [cell layoutIfNeeded];
+    }
     modRows(table.tableHeaderView);
     __weak UITableView *weakTable = table;
     for (NSInteger section = 0; section < table.numberOfSections; section++) {
@@ -238,6 +276,7 @@ static BOOL readContextMenu(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuil
             if (!SGRMenuRowEnabled(table, path, cell, labels[0])) [off addIndex:names.count];
             [names addObject:labels[0].text];
             [details addObject:labels.count > 1 ? labels[1].text : @""];
+            if (card) [icons addObject:SGRMenuGlyphIn(cell, labels[0].text) ?: NSNull.null];
             [fires addObject:^{
                 UITableView *still = weakTable;
                 if (still) SGRMenuSelectRow(still, path);
@@ -245,11 +284,18 @@ static BOOL readContextMenu(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuil
         }
     }
     modRows(table.tableFooterView);
+    if (!CGRectEqualToRect(table.frame, stood)) table.frame = stood;
     if (!names.count) return NO;
     UIView *header = SGRFindByIdentifier(vc.viewIfLoaded, @"context-menu-header-view", NULL);
     NSArray<NSString *> *about = header ? wordsIn(header) : @[];
     NSString *item = about.firstObject, *kind = menuKind(vc, item);
-    if (SGRTermTheme()) {
+    if (card) {
+        card.subject = item;
+        card.about = about.count > 1 ? about[1] : nil;
+        card.icons = icons;
+        UIView *art = SGRFindByIdentifier(header, @"Encore.ImageView", NULL);
+        for (UIView *sub in art.subviews) if (!card.cover && [sub isKindOfClass:UIImageView.class]) card.cover = (UIImageView *)sub;
+    } else if (SGRTermTheme()) {
         sheet.title = kind;
         sheet.hint = item.lowercaseString;
         sheet.prompt = item.length ? [NSString stringWithFormat:@"%@ \"%@\"", kind, item.lowercaseString] : kind;
@@ -350,7 +396,7 @@ static BOOL readCreate(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuilt *st
             [premium addIndex:names.count];
             detail = [detail isEqualToString:@"Premium"] ? @"" : [detail substringToIndex:detail.length - 10];
         }
-        if ([detail hasPrefix:@"Create a "]) detail = [detail substringFromIndex:9];
+        if ([detail hasPrefix:@"Create a "] && !SGRLucidTheme()) detail = [detail substringFromIndex:9];
         [names addObject:name];
         [details addObject:detail];
         [weakRows addObject:[NSValue valueWithNonretainedObject:row]];
@@ -366,6 +412,13 @@ static BOOL readCreate(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuilt *st
     sheet.names = names;
     sheet.details = details;
     sheet.premium = premium;
+    if ([sheet isKindOfClass:SGRLucidMenu.class]) {
+        NSMutableArray *icons = [NSMutableArray array];
+        [rows enumerateObjectsUsingBlock:^(UIView *row, NSUInteger i, BOOL *stop) {
+            [icons addObject:SGRMenuGlyphIn(row, names[i]) ?: NSNull.null];
+        }];
+        ((SGRLucidMenu *)sheet).icons = icons;
+    }
     __weak UIViewController *weakVC = vc;
     sheet.pick = ^(NSUInteger index) {
         UIViewController *still = weakVC;
@@ -385,12 +438,15 @@ static BOOL readCreate(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuilt *st
 
 #pragma mark - hooks
 
+%group Menus
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     UIViewController *menu = (UIViewController *)self;
     // only the sheet's first page, and not one the system menu is working with
     if (SGRMenuSheetIn(outerOf(menu)) != menu || SGRSystemMenuHas(menu)) return;
+    // the player's ⋯: the player menu (Player/PlayerMenu.x) has it, in the theme's look
+    if (SGRPlayerMenuWillTake(menu)) return;
     takeOver(menu, @"a ⋯ menu", ^BOOL(UIViewController *spotify, SGRDeckSheet *sheet, SGRRebuilt *state) { return readContextMenu(spotify, sheet, state); });
 }
 - (void)viewDidLayoutSubviews {
@@ -420,6 +476,9 @@ static BOOL readCreate(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuilt *st
 }
 %end
 
+%end
+
+%group Create
 %hook _TtC30PlaylistCreation_SheetPageImpl35BICreatePlaylistSheetViewController
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
@@ -452,9 +511,12 @@ static BOOL readCreate(UIViewController *vc, SGRDeckSheet *sheet, SGRRebuilt *st
 }
 %end
 
+%end
+
 %ctor {
-    if (!SGRedesignedUI() || !SGRDeckTheme()) return;
-    %init;
+    if (!SGRedesignedUI() || !(SGRDeckTheme() || SGRLucidTheme())) return;
+    %init(Menus);
+    %init(Create);
     SGRequireClasses(@[@"_TtC24ContextMenu_InternalImpl25ContextMenuViewController", @"SPTSortingFilteringPickerViewController",
                        @"_TtC30PlaylistCreation_SheetPageImpl35BICreatePlaylistSheetViewController",
                        @"_TtC29CreateMenu_CreateMenuPageImpl24CreateMenuViewController"]);

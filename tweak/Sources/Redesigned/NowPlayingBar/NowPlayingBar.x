@@ -46,6 +46,25 @@ CGRect SGRNowPlayingArtworkFrameIn(UIView *host) {
     return [host convertRect:artwork.bounds fromView:artwork];
 }
 
+CGFloat SGRNowPlayingArtworkRadius(void) {
+    __block CGFloat radius = 0;
+    SGForEachView(sg_cardArtwork, ^(UIView *v) { if (v.clipsToBounds) radius = MAX(radius, v.layer.cornerRadius); });
+    return radius > 0 ? MIN(radius, sg_cardArtwork.bounds.size.width / 2) : 6;
+}
+
+static UIView *sg_tappedPill;
+static CGRect sg_tappedFrame, sg_tappedArt;   // window coordinates
+static CFTimeInterval sg_tappedAt;
+
+UIView *SGRNowPlayingPillTapped(UIView *host, CGRect *pill, CGRect *artwork) {
+    UIView *picture = sg_tappedPill;
+    sg_tappedPill = nil;
+    if (!picture || CACurrentMediaTime() - sg_tappedAt > 0.8) return nil;
+    *pill = [host convertRect:sg_tappedFrame fromView:nil];
+    *artwork = [host convertRect:sg_tappedArt fromView:nil];
+    return picture;
+}
+
 static UIView *detectColoredCard(UIView *bar) {
     __block UIView *best = nil;
     __block CGFloat bestArea = 0;
@@ -532,7 +551,15 @@ static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
     }
 }
 
-- (void)opened { openPlayer(); }
+- (void)opened {
+    if (self.window) {
+        sg_tappedPill = [self snapshotViewAfterScreenUpdates:NO];
+        sg_tappedFrame = [self convertRect:self.bounds toView:nil];
+        sg_tappedArt = [_cover convertRect:_cover.bounds toView:nil];
+        sg_tappedAt = CACurrentMediaTime();
+    }
+    openPlayer();
+}
 - (void)toggled { togglePlayback(); }
 @end
 

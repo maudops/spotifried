@@ -5,6 +5,9 @@
 
 // The field behind the player.
 #define SGRKeyPlayerBackground @"spotifyglass.redesign.player.background"
+// The background the ⋯ menu was set to, by theme name: it wins over the theme's own -sg-player-background, which until
+// 2026-12-15 overrode every choice there (Animated never ran under any theme).
+#define SGRKeyPlayerBackgroundChosen @"spotifyglass.redesign.player.backgroundChosen"
 // The player's artwork style: 0 the square cover, 1 a spinning record (PlayerArtwork.x). Read as the cover lays out.
 #define SGRKeyPlayerArtworkStyle @"spotifyglass.redesign.player.artworkStyle"
 #define SGRKeyPlayerAnimatedFallback @"spotifyglass.redesign.player.animatedFallback"
@@ -34,9 +37,13 @@ void SGRPlayerApplyBackgroundToField(SGRArtworkField *field, SGRPlayerBackground
 
 void SGRPlayerMenuWatchMoreButton(UIView *button);
 void SGRPlayerMenuComesFrom(UIView *button);   // the menu about to open belongs to `button`
+// Whether the player's ⋯ menu takes Spotify's context menu `menu` over (asked without taking it): a theme's own restyle
+// of that sheet (Menu/DeckMenus.x) then leaves it alone.
+BOOL SGRPlayerMenuWillTake(UIViewController *menu);
 
 // Apple Music's header (PlayerApple.x).
 void SGRPlayerAppleHeader(UIView *host);
+void SGRPlayerAppleEndsChanged(void);   // the queue came or went: its own shuffle takes the place of the row's
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
@@ -77,6 +84,13 @@ BOOL SGRPlayerLyricsOpen(void);
 // Shows them, or puts the cover back; does nothing when there are none to show.
 void SGRPlayerToggleLyrics(void);
 void SGRPlayerLyricsChanged(void);
+// Apple Music: the songs to come in the same room the lyrics take (PlayerQueue.h). One of the two shows at a time.
+BOOL SGRPlayerQueueOpen(void);
+void SGRPlayerToggleQueue(void);
+// The small cover beside the title while either is open, as drawn in `host`; CGRectNull otherwise. Hidden, another stands
+// in for it on its way to the bar (PlayerPull.x).
+CGRect SGRPlayerSmallCoverIn(UIView *host);
+void SGRPlayerSmallCoverHidden(BOOL hidden);
 #define SGRKeyLyricsAutoHide @"spotifyglass.redesign.lyrics.autoHide"
 #define SGRKeyLyricsLandscapeAutoHide @"spotifyglass.redesign.lyrics.landscapeAutoHide"
 #define SGRKeyPlayerAllowAutoLock @"spotifyglass.redesign.player.allowAutoLock"
@@ -109,6 +123,10 @@ void SGRPlayerMotionSetLyricsBlurEnabled(BOOL enabled);
 void SGRPlayerMotionFieldLaidOut(void);
 void SGRPlayerMotionCoverLaidOut(void);
 BOOL SGRPlayerMotionShowing(void);
+// The player has no cover standing on it: a clip or the cover itself (Fill) covers the screen.
+BOOL SGRPlayerPictureFills(void);
+// A still copy of that picture as the player draws it at `size`, for the transitions, or nil.
+UIView *SGRPlayerPictureCopy(CGSize size);
 UIView *SGRPlayerMotionPreview(void (^arrived)(void));
 CGFloat SGRPlayerClipDim(CGFloat luminance, BOOL contrast, BOOL lyrics);
 

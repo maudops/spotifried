@@ -23,6 +23,8 @@
 // not kept from one menu to the next: by the time More is opened the sheet has nearly always read them.
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Kit/SGRMusicIcons.h"
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -34,7 +36,7 @@
 // it at once), before it is taken to have stayed up for some other reason and is shown.
 static const NSTimeInterval kSettle = 1;
 // How often the sheet is asked for its rows until it has them.
-static const NSTimeInterval kRowsPoll = 0.1;
+static const NSTimeInterval kRowsPoll = 1 / 60.0;
 // How long a pick made before the sheet has its live rows waits for them before the sheet is shown.
 static const NSTimeInterval kQuickWait = 4;
 // How long the player's menu waits for Spotify's sheet once its ⋯ action has been run for it.
@@ -158,7 +160,7 @@ static UIImage *glyphIn(UIView *root, NSString *title) {
     // menu's color stands in for it.
     if (image && [image.superview.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) {
         NSString *name = @"music.note.list";
-        if ([title containsString:@"Liked Songs"]) name = [title hasPrefix:@"Remove"] ? @"heart.fill" : @"heart";
+        if ([title containsString:@"Liked Songs"]) name = [title hasPrefix:@"Remove"] ? SGRLikedSymbol(YES) : SGRLikedSymbol(NO);
         UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
         return [UIImage systemImageNamed:name withConfiguration:size];
     }
@@ -813,8 +815,17 @@ static NSString *storedKey(NSString *kind) {
     if (_poll) return;
     __weak SGRMenuSession *weakSelf = self;
     // In the common modes, so a scroll through the menu does not hold the rows back.
+    // Two looks a frame apart that agree: the rows can come in more than one go.
+    __block NSInteger seen = -1;
     _poll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
         SGRMenuSession *session = weakSelf;
+        if (session && !session->_groups && (!session.ended || session->_waiting)) {
+            UITableView *table = tableIn(session.sheet.viewIfLoaded, 0);
+            NSInteger now = table ? rowCount(table) : 0;
+            BOOL agree = now > 0 && now == seen;
+            seen = now;
+            if (!agree) return;
+        }
         if (!session || (session.ended && !session->_waiting) || [session readRows]) {
             [timer invalidate];
             if (session) session->_poll = nil;
@@ -1216,6 +1227,10 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
         whyNot(via, recent, @"the theme draws Spotify's sheet as its window");
         return nil;
     }
+    if (SGRLucidTheme()) {   // a card of its own (Lucid/LucidMenu.m)
+        whyNot(via, recent, @"Lucid shows Spotify's rows on its card");
+        return nil;
+    }
     if ([button.accessibilityIdentifier isEqualToString:@"creator-page"]) {
         whyNot(via, YES, @"artist pages keep Spotify's own menu");
         return nil;
@@ -1367,6 +1382,7 @@ BOOL SGRSystemMenuHas(UIViewController *controller) {
 }
 UIViewController *SGRMenuSheetIn(UIViewController *presented) { return sheetIn(presented); }
 UITableView *SGRMenuTableIn(UIView *root) { return tableIn(root, 0); }
+UIImage *SGRMenuGlyphIn(UIView *root, NSString *title) { return glyphIn(root, title); }
 NSArray<UILabel *> *SGRMenuLabelsIn(UIView *root) { return labelsIn(root); }
 BOOL SGRMenuRowEnabled(UITableView *table, NSIndexPath *path, UITableViewCell *cell, UILabel *title) { return rowEnabled(table, path, cell, title); }
 void SGRMenuSelectRow(UITableView *table, NSIndexPath *path) { selectRow(table, path); }

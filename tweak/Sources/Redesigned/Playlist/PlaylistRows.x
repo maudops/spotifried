@@ -3,6 +3,8 @@
 #import "Redesigned/Kit/SGRTermPage.h"
 #import "Shared/Declutter/Declutter.h"
 #import "Playlist.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
@@ -50,8 +52,62 @@ static void dropAddedBy(UIView *row) {
     if (overlay.alpha != alpha) overlay.alpha = alpha;
 }
 
+// The covers at the top of Liked Songs, for its tile in Lucid's library.
+static void takeLiked(UIView *cell, UIView *art) {
+    UICollectionView *list = (UICollectionView *)cell.superview;
+    UIImageView *picture = nil;
+    for (UIView *sub in art.subviews) if ([sub isKindOfClass:UIImageView.class]) { picture = (UIImageView *)sub; break; }
+    if (!picture || ![list isKindOfClass:UICollectionView.class]) return;
+    UIViewController *page = nil;
+    for (UIResponder *r = list; r && !page; r = r.nextResponder) if ([r isKindOfClass:UIViewController.class]) page = (UIViewController *)r;
+    static char kLikedKey;
+    NSNumber *liked = objc_getAssociatedObject(page, &kLikedKey);
+    // The page does not say which list it is (no spt_pageURI, 2026-12-20): its large name is the library tile's with the heart.
+    if (!liked && page) {
+        NSString *name = SGRLucidLikedName();
+        if (!name) return;
+        __block BOOL same = NO, named = NO;
+        SGForEachView(page.viewIfLoaded, ^(UIView *v) {
+            if (same || ![v isKindOfClass:UILabel.class] || ((UILabel *)v).font.pointSize < 20 || !((UILabel *)v).text.length) return;
+            named = YES;
+            same = [((UILabel *)v).text isEqualToString:name];
+        });
+        if (!named) return;
+        liked = @(same);
+        objc_setAssociatedObject(page, &kLikedKey, liked, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!liked.boolValue) return;
+    __weak UICollectionView *weakList = list;
+    __weak UIView *weakCell = cell;
+    void (^take)(UIImageView *) = ^(UIImageView *view) {
+        NSIndexPath *path = weakCell ? [weakList indexPathForCell:(UICollectionViewCell *)weakCell] : nil;
+        if (path && view.image) SGRLucidLikedRow(path.item, view.image);
+    };
+    if (picture.image) take(picture);
+    static char kTakenKey;
+    if (objc_getAssociatedObject(picture, &kTakenKey)) return;
+    objc_setAssociatedObject(picture, &kTakenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRObserveImage(picture, take);
+}
+
+static BOOL isAddRow(UIView *cell);
+static BOOL isTrack(UIView *cell);
+// The page is there before its songs: a row is unseen until it has its words, then comes in.
+static void comeIn(UIView *cell, UIView *row) {
+    static char kInKey;
+    if (objc_getAssociatedObject(cell, &kInKey)) return;
+    if (!SGRRevealShowsText(row)) {
+        if (row.alpha != 0) row.alpha = 0;
+        return;
+    }
+    objc_setAssociatedObject(cell, &kInKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (row.alpha > 0.5) return;
+    [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{ row.alpha = 1; } completion:nil];
+}
 static void applyRow(UIView *cell) {
     clearSurface(cell);
+    // "Add songs" has its plus on a black square, seen where the page is not black
+    if (SGRLucidTheme() && !isTrack(cell)) SGForEachView(cell, ^(UIView *v) { clearSurface(v); });   // by no size: it has none yet in the first pass
     UIView *row = identified(cell, @"Encore.ListRow", &kRowKey);
     if (!row) return;
     clearSurface(row);
@@ -59,6 +115,7 @@ static void applyRow(UIView *cell) {
 
     UIView *page = SGRPlaylistPageOf(cell);
     if (SGRRevealWaitsFor(page, SGRRevealList) && SGRRevealShowsText(row)) SGRRevealMark(page, SGRRevealList);
+    if (!SGRPageDrawn() && isTrack(cell)) comeIn(cell, row);
 
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
     UIView *art = identified(row, @"Encore.ImageView", &kArtKey);
@@ -79,7 +136,10 @@ static void applyRow(UIView *cell) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    applyHairline(row, leading);
+    if (SGRLucidTheme()) {
+        SGRLucidPlaylistRow(cell, row);
+        takeLiked(cell, art);
+    } else applyHairline(row, leading);
 }
 
 // Spotify 9.1.90 dropped the pin_curation_actions flag and always pins the pills: the row sits on the page itself, over
@@ -101,6 +161,7 @@ void SGRPlaylistScrollCuration(UIView *page, UICollectionView *list) {
     CGFloat height = row.bounds.size.height;
     if (!row || height < 1) return;
     SGRPlaylistDropVideoPill(row);
+    if (SGRLucidTheme()) SGRLucidPills(row);
     // The list pins the empty cell under the row along with it (tree of 2026-12-10: y 365 scrolled 258), so the row's
     // own place is read off the first track, which stays put.
     CGFloat first = CGFLOAT_MAX;
@@ -126,7 +187,7 @@ void SGRPlaylistScrollCuration(UIView *page, UICollectionView *list) {
 static char kAddSongsKey;
 static const CGFloat kPillsHeight = 34;
 // Spotify 9.1.90 put Add in the curation row it pins on the page, and keeps an empty cell of the row's height for it
-// (52 in every tree: own-playlist/01.txt:33, k and le bois on the Mac). Asked for a height, the cell keeps Spotify's.
+// (52 in every tree: own-playlist/01.txt:33, two playlists on the Mac). Asked for a height, the cell keeps Spotify's.
 static const CGFloat kPillsRow = 52;
 // Liked Songs has no pinned row: there the cell holds Spotify's own "Add songs" row (AddMoreSectionElement, Liked Songs
 // tree, Mac, 0.102.58) and stays the table's head, as before 0.102.58; giving it the pills' 52 left an empty band.
@@ -179,6 +240,10 @@ static void termCell(UICollectionViewCell *cell) {
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
+    if (SGRLucidTheme() && isTrack((UIView *)self)) {
+        result.size = CGSizeMake(result.size.width, SGRLucidTrackHeight((UIView *)self));
+        return result;
+    }
     UICollectionView *list = SGRPageDrawn() ? listOf((UIView *)self) : nil;
     if (list) {
         CGFloat height = isTrack((UIView *)self) ? SGRTermTrackHeightAt(list, attributes.indexPath)

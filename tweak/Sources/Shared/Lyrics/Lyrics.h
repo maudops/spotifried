@@ -14,6 +14,12 @@ SGModRow *SGLyricsDelayRow(void);
 #define SGKeyLyricsRomanised @"spotifyglass.lyricsRomanised"
 extern NSNotificationName const SGLyricsRomanisedDidChangeNotification;
 NSString *SGLyricsRomanised(NSString *text, BOOL japanese);   // nil where there is nothing to read
+// Hiragana over the kanji of a Japanese song (Furigana.m): what goes over each word, empty for none; nil without kanji.
+#define SGKeyLyricsFurigana @"spotifyglass.lyricsFurigana"
+@class SGKaraokeWord;
+NSArray<NSString *> *SGLyricsFurigana(NSArray<SGKaraokeWord *> *words);
+NSRange SGLyricsKanjiIn(NSString *text);   // from its first kanji to its last
+SGModRow *SGLyricsFuriganaRow(void);
 BOOL SGLyricsLooksJapanese(NSArray<SGKaraokeLine *> *lines);
 
 // The Lyrics page's "Use these sources anyway", for an EeveeSpotify whose settings read wrong.
@@ -55,7 +61,17 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 // The line in Latin letters (SGLyricsRomanised), worked out for the view when the Lyrics page asks
 // for it; nil otherwise or where there is nothing to read. Not part of the source's own data.
 @property (nonatomic, copy) NSString *romanised;
+// All of it was in brackets (SGKaraokeBracketsApart): sung behind the lead, with no lead of its own.
+@property (nonatomic) BOOL aside;
 @end
+
+// The line with what it has in brackets as its backing vocals, without the brackets: what is sung behind the lead reads
+// "(uh)" where a source has no place for it. The line itself where nothing is in brackets; else a copy for drawing alone,
+// as everything that knows a line by its text goes on with the one it has.
+SGKaraokeLine *SGKaraokeBracketsApart(SGKaraokeLine *line);
+// Whether a row may end between two pieces of a line: not inside a word whose syllables are timed one by one, but between
+// any two of a script that puts no spaces.
+BOOL SGKaraokeMayBreak(SGKaraokeWord *before, SGKaraokeWord *after);
 
 // The line as one string, a space between the words that are not joined.
 NSString *SGKaraokeLineText(SGKaraokeLine *line);

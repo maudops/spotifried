@@ -1,6 +1,8 @@
+#import "Redesigned/Kit/SGRDeck.h"
 #import <objc/runtime.h>
 #import "Shared/Declutter/Declutter.h"
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -14,6 +16,7 @@
 #import "Redesigned/Pod/Pod.h"
 #import "SGRPlayerMenu.h"
 #import "Shared/Player/ABLoop.h"
+#import "Shared/Jam/Jam.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Trash/Trash.h"
 #import "Headers/SPTPlayer.h"
@@ -48,9 +51,10 @@ static char kTakeoverKey, kWatchedKey, kDimmingKey, kMaskKey, kSavedMaskKey, kCl
 typedef NS_ENUM(NSInteger, SGRPlayerMenuPlace) {
     SGRPlaceMore,          // under More, the default for a number not known here
     SGRPlaceTile,          // the row of three across the top
-    SGRPlaceMain,          // the first group of rows
-    SGRPlaceFeedback,      // with More
+    SGRPlaceGo,            // the first group of rows
     SGRPlaceDestructive,   // last, in red
+    SGRPlaceLyrics,        // the Lyrics page
+    SGRPlaceNone,          // the menu has its own
 };
 
 typedef struct {
@@ -63,10 +67,17 @@ static const SGRPlayerMenuKnownRow kKnown[] = {
     {"19", SGRPlaceTile, "text.badge.plus"},                              // Add to playlist
     {"11", SGRPlaceTile, "text.line.last.and.arrowtriangle.forward"},     // Add to Queue
     {"9", SGRPlaceTile, "square.and.arrow.up"},                           // Share
-    {"59", SGRPlaceFeedback, "hand.thumbsdown"},                          // Exclude track from your taste profile
+    {"59", SGRPlaceMore, "hand.thumbsdown"},                          // Exclude track from your taste profile
     {"27", SGRPlaceDestructive, "minus.circle"},                          // Remove from this playlist
-    {"28", SGRPlaceMore, "quote.bubble"},                                 // Lyrics • On/Off: the redesign shows its own
+    {"28", SGRPlaceLyrics, "quote.bubble"},                               // Lyrics • On/Off, by two numbers: on the Lyrics page
+    {"29", SGRPlaceLyrics, "quote.bubble"},
     {"34", SGRPlaceMore, "list.bullet"},                                  // Go to Queue: the footer has the queue glyph
+    {"36", SGRPlaceGo, "opticaldisc"},                                    // Go to album
+    {"38", SGRPlaceGo, "person"},                                         // Go to artist
+    {"10", SGRPlaceMore, "dot.radiowaves.left.and.right"},                // Go to radio
+    {"39", SGRPlaceMore, "info.circle"},                                  // View song credits
+    {"0", SGRPlaceNone, "shuffle"},                                       // Shuffle and Sleep timer: the quick buttons
+    {"51", SGRPlaceNone, "moon"},
 };
 
 static const SGRPlayerMenuKnownRow *knownRow(NSString *identifier) {
@@ -465,8 +476,16 @@ static void placeCard(SGRPlayerMenuTakeover *t, UIView *container) {
         bottom = container.bounds.size.height - 48;
         anchor = CGRectMake(0, 0, 0, bottom);
     }
+    if (SGRDeckTheme() && !SGRTermTheme()) {   // Amp '97: a window over the player
+        up = YES;
+        x = 8;
+        width = container.bounds.size.width - 16;
+        bottom = container.bounds.size.height - 40;
+        anchor = CGRectMake(0, 0, 0, bottom);
+    }
     if (up) bottom = CGRectGetMaxY(anchor), top = highest;
     t.card.maxHeight = MAX(120, bottom - top);
+    if (fabs(t.card.bounds.size.width - width) > 0.5) t.card.bounds = CGRectMake(0, 0, width, t.card.bounds.size.height);
     CGFloat height = MIN(t.card.preferredHeight, t.card.maxHeight);
     if (up) top = MAX(highest, bottom - height);
     // Bounds and centre, not the frame: the card may be mid-growth, under a transform.
@@ -545,42 +564,38 @@ static SGRPlayerMenuItem *shuffleItem(SGRPlayerMenuTakeover *takeover) {
     SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Shuffle" image:symbol(@"shuffle") action:^{
         on = !on;
         [(id<SPTPlayer>)SGKaraokePlayer() setShufflingContext:on];
-        [weak.card setSubtitle:on ? @"On" : @"Off" forKey:@"spotifyglass.shuffle"];
+        [weak.card update:@"spotifyglass.shuffle" with:^(SGRPlayerMenuItem *button) { button.on = on; }];
     }];
     item.key = @"spotifyglass.shuffle";
-    item.subtitle = on ? @"On" : @"Off";
+    item.on = on;
     return item;
+}
+
+static void showRepeat(SGRPlayerMenuItem *button, NSUInteger mode) {
+    button.on = mode > 0;
+    button.badge = mode == 2 ? @"1" : nil;
+    button.subtitle = mode == 2 ? @"One song" : mode ? @"On" : @"Off";   // read out, not shown
 }
 
 static SGRPlayerMenuItem *repeatItem(SGRPlayerMenuTakeover *takeover) {
     __weak SGRPlayerMenuTakeover *weak = takeover;
     SPTPlayerState *state = SGPlayerState();
-    NSArray<NSString *> *names = @[@"Off", @"On", @"One song"];
     __block NSUInteger mode = state.options.repeatingTrack ? 2 : state.options.repeatingContext ? 1 : 0;
     SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Repeat" image:symbol(@"repeat") action:^{
         id<SPTPlayer> player = (id<SPTPlayer>)SGKaraokePlayer();   // off, everything, one song, off
         mode = (mode + 1) % 3;
         [player setRepeatingContext:mode == 1];
         [player setRepeatingTrack:mode == 2];
-        [weak.card setSubtitle:names[mode] forKey:@"spotifyglass.repeat"];
+        [weak.card update:@"spotifyglass.repeat" with:^(SGRPlayerMenuItem *button) { showRepeat(button, mode); }];
     }];
     item.key = @"spotifyglass.repeat";
-    item.subtitle = names[mode];
-    return item;
-}
-
-static SGRPlayerMenuItem *speedAndPitchItem(void) {
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Speed, pitch and reverb" image:symbol(@"slider.horizontal.3") action:nil];
-    item.key = @"spotifyglass.speedPitch";
-    item.subtitle = SGSpeedPitchSummary();
-    item.makeExpansion = ^UIView *{ return SGSpeedPitchPanelMake(); };
-    item.expansionHeight = SGSpeedPitchPanelHeight();
+    showRepeat(item, mode);
     return item;
 }
 
 static SGRPlayerMenuItem *lockScreenStyleItem(SGRPlayerMenuTakeover *takeover) {
     __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Lock Screen Style" image:symbol(@"star") action:nil];
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Lock Screen" image:symbol(@"lock") action:nil];
     item.key = @"spotifyglass.lockScreenStyle";
     NSString *current = SGLockScreenCurrentStarView() ?: @"default";
     item.subtitle = SGLockScreenStarViewName(current);
@@ -591,6 +606,8 @@ static SGRPlayerMenuItem *lockScreenStyleItem(SGRPlayerMenuTakeover *takeover) {
             [weak.card setSubtitle:SGLockScreenStarViewName(view) forKey:@"spotifyglass.lockScreenStyle"];
         }];
         choice.key = [@"spotifyglass.lockScreenStyle." stringByAppendingString:view];
+        choice.choice = YES;
+        choice.on = [view isEqualToString:current];
         [choices addObject:choice];
     }
     item.children = choices;
@@ -601,7 +618,7 @@ static SGRPlayerMenuItem *backgroundStyleItem(SGRPlayerMenuTakeover *takeover) {
     NSArray<NSString *> *names = SGRPlayerBackgroundNames();
     SGRPlayerBackgroundKind current = SGRPlayerBackground();
     __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Background Style"
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Background"
                                                          image:symbol(@"circle.lefthalf.filled") action:nil];
     item.key = @"spotifyglass.playerBackground";
     item.subtitle = names[(NSUInteger)current];
@@ -613,37 +630,56 @@ static SGRPlayerMenuItem *backgroundStyleItem(SGRPlayerMenuTakeover *takeover) {
             [weak.card setSubtitle:SGRPlayerBackgroundNames()[(NSUInteger)kind] forKey:@"spotifyglass.playerBackground"];
         }];
         choice.key = [NSString stringWithFormat:@"spotifyglass.playerBackground.%lu", (unsigned long)index];
+        choice.choice = YES;
+        choice.on = kind == current;
         [choices addObject:choice];
     }
     item.children = choices;
     return item;
 }
 
+// Pod, Amp '97 and Terminal draw their own player: of the six backgrounds only "the cover moves" means anything there.
+// The same setting as the Moving cover switch on the theme's Customize page (App/Themes/ThemeOptions.m).
+static BOOL ownPlayerTheme(void) {
+    return SGRPodTheme() || SGRDeckTheme() || SGRTermTheme();
+}
+
+static SGRPlayerMenuItem *movingCoverItem(SGRPlayerMenuTakeover *takeover) {
+    __weak SGRPlayerMenuTakeover *weak = takeover;
+    __block BOOL on = SGRPlayerBackground() == SGRPlayerBackgroundAnimated;
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Moving Cover" image:symbol(@"play.square.stack") action:^{
+        on = !on;
+        NSString *theme = SGThemeNow() ?: @"";
+        // an older ⋯ choice for this theme would win over the switch: the switch is the one setting now
+        NSMutableDictionary *chosen = [[NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyPlayerBackgroundChosen] mutableCopy];
+        if (chosen[theme]) {
+            [chosen removeObjectForKey:theme];
+            [NSUserDefaults.standardUserDefaults setObject:chosen forKey:SGRKeyPlayerBackgroundChosen];
+        }
+        SGSetThemeOptionOf(theme, @"motion", @(on));
+        [weak.card setSubtitle:on ? @"On" : @"Off" forKey:@"spotifyglass.movingCover"];
+        SGLog(@"redesign player: moving cover %@ from the menu", on ? @"on" : @"off");
+    }];
+    item.key = @"spotifyglass.movingCover";
+    item.subtitle = on ? @"On" : @"Off";
+    return item;
+}
+
 static SGRPlayerMenuItem *lyricsBlurItem(SGRPlayerMenuTakeover *takeover) {
     __weak SGRPlayerMenuTakeover *weak = takeover;
-    BOOL enabled = SGRPlayerMotionLyricsBlurEnabled();
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Lyrics Background Blur"
-                                                         image:symbol(@"drop.halffull") action:nil];
+    __block BOOL on = SGRPlayerMotionLyricsBlurEnabled();
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Blur Behind" image:symbol(@"drop.halffull") action:^{
+        if (!SGKaraokePlayingTrack().length) {
+            SGLog(@"redesign player menu: cannot change lyrics blur without a playing track");
+            return;
+        }
+        on = !on;
+        SGRPlayerMotionSetLyricsBlurEnabled(on);
+        [weak.card setSubtitle:on ? @"On" : @"Off" forKey:@"spotifyglass.playerLyricsBlur"];
+    }];
     item.key = @"spotifyglass.playerLyricsBlur";
-    item.subtitle = enabled ? @"On" : @"Off";
+    item.subtitle = on ? @"On" : @"Off";
     item.disabled = !SGKaraokePlayingTrack().length;
-
-    NSMutableArray<SGRPlayerMenuItem *> *choices = [NSMutableArray arrayWithCapacity:2];
-    for (NSNumber *value in @[@YES, @NO]) {
-        BOOL choiceEnabled = value.boolValue;
-        NSString *title = choiceEnabled ? @"On" : @"Off";
-        SGRPlayerMenuItem *choice = [SGRPlayerMenuItem itemWithTitle:title image:nil action:^{
-            if (!SGKaraokePlayingTrack().length) {
-                SGLog(@"redesign player menu: cannot change lyrics blur without a playing track");
-                return;
-            }
-            SGRPlayerMotionSetLyricsBlurEnabled(choiceEnabled);
-            [weak.card setSubtitle:title forKey:@"spotifyglass.playerLyricsBlur"];
-        }];
-        choice.key = [@"spotifyglass.playerLyricsBlur." stringByAppendingString:title.lowercaseString];
-        [choices addObject:choice];
-    }
-    item.children = choices;
     return item;
 }
 
@@ -653,7 +689,7 @@ static SGRPlayerMenuItem *lyricsSourceItem(SGRPlayerMenuTakeover *takeover) {
     NSString *track = SGKaraokePlayingTrack();
     NSString *selectedKey = SGLyricsProviderForTrack(track);
     SGLyricsProvider *selectedProvider = SGLyricsProviderFor(selectedKey);
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Lyrics Source"
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Source"
                                                          image:symbol(@"text.quote") action:nil];
     item.key = @"spotifyglass.playerLyricsSource";
     item.subtitle = selectedProvider.name ?: @"Automatic";
@@ -671,6 +707,8 @@ static SGRPlayerMenuItem *lyricsSourceItem(SGRPlayerMenuTakeover *takeover) {
         [weak.card setSubtitle:@"Automatic" forKey:@"spotifyglass.playerLyricsSource"];
     }];
     automatic.key = @"spotifyglass.playerLyricsSource.automatic";
+    automatic.choice = YES;
+    automatic.on = !selectedProvider;
     [choices addObject:automatic];
 
     for (SGLyricsProvider *provider in providers) {
@@ -687,11 +725,15 @@ static SGRPlayerMenuItem *lyricsSourceItem(SGRPlayerMenuTakeover *takeover) {
             [weak.card setSubtitle:providerName forKey:@"spotifyglass.playerLyricsSource"];
         }];
         choice.key = [@"spotifyglass.playerLyricsSource." stringByAppendingString:providerKey];
+        choice.choice = YES;
+        choice.on = [providerKey isEqualToString:selectedProvider.key];
         [choices addObject:choice];
     }
     item.children = choices;
     return item;
 }
+
+static void leaveFor(SGRPlayerMenuTakeover *t, void (^work)(UIViewController *presenter));
 
 static SGRPlayerMenuItem *editInfoItem(SGRPlayerMenuTakeover *takeover) {
     // Capture the track represented by this menu so a later track change cannot redirect the edit.
@@ -701,18 +743,9 @@ static SGRPlayerMenuItem *editInfoItem(SGRPlayerMenuTakeover *takeover) {
     NSDictionary *metadata = SGTrackOriginalMetadata(track) ?: track.metadata;
     NSString *albumURI = [metadata[@"album_uri"] isKindOfClass:NSString.class] ? metadata[@"album_uri"] : nil;
     __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Edit info" image:symbol(@"pencil") action:^{
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Edit Info" image:symbol(@"pencil") action:^{
         SGRPlayerMenuTakeover *strong = weak;
-        UIViewController *sheet = strong.sheet;
-        UIViewController *presenter = sheet.presentingViewController;
-        if (!strong || !sheet || !presenter) {
-            SGLog(@"redesign player menu: cannot open Edit info without its presenting player");
-            return;
-        }
-        closeCard(strong);
-        [sheet dismissViewControllerAnimated:NO completion:^{
-            SGTrackPresentEditor(presenter, uri, albumURI, metadata);
-        }];
+        if (strong) leaveFor(strong, ^(UIViewController *presenter) { SGTrackPresentEditor(presenter, uri, albumURI, metadata); });
     }];
     item.key = @"spotifyglass.editInfo";
     return item;
@@ -735,6 +768,74 @@ static SGRPlayerMenuItem *abLoopItem(SGRPlayerMenuTakeover *takeover) {
     return item;
 }
 
+static void showSpeed(SGRPlayerMenuItem *button) {
+    button.face = [NSString stringWithFormat:@"%.4g×", round(SGPlayerSpeed() * 100) / 100];
+    button.on = SGSpeedPitchSummary().length > 0;
+}
+
+// Speed, pitch and reverb's sliders, and the A–B loop. The speed button opens it too.
+static SGRPlayerMenuItem *soundItem(SGRPlayerMenuTakeover *takeover) {
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Sound" image:symbol(@"slider.horizontal.3") action:nil];
+    item.key = @"spotifyglass.speedPitch";
+    item.subtitle = SGSpeedPitchSummary();
+    item.makeExpansion = ^UIView *{ return SGSpeedPitchPanelMake(); };
+    item.expansionHeight = SGSpeedPitchPanelHeight();
+    item.children = @[abLoopItem(takeover)];
+    return item;
+}
+
+static SGRPlayerMenuItem *speedButton(SGRPlayerMenuItem *sound) {
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Speed" image:nil action:nil];
+    item.key = @"spotifyglass.speedButton";
+    item.target = sound;
+    showSpeed(item);
+    return item;
+}
+
+// Closes the menu and Spotify's sheet under it, then does `work` from the player.
+static void leaveFor(SGRPlayerMenuTakeover *t, void (^work)(UIViewController *presenter)) {
+    UIViewController *sheet = t.sheet, *presenter = sheet.presentingViewController;
+    if (!sheet || !presenter) {
+        SGLog(@"redesign player menu: nothing to open a page of the mod's from");
+        return;
+    }
+    closeCard(t);
+    [sheet dismissViewControllerAnimated:NO completion:^{ work(presenter); }];
+}
+
+// Web Jam (Shared/Jam/Jam.h): its page, and while in one the code and the way out too, first on the menu.
+static SGRPlayerMenuItem *jamItem(SGRPlayerMenuTakeover *takeover) {
+    __weak SGRPlayerMenuTakeover *weak = takeover;
+    void (^page)(void) = ^{
+        SGRPlayerMenuTakeover *strong = weak;
+        if (strong) leaveFor(strong, ^(UIViewController *presenter) {
+            UIViewController *jam = SGJamPage();
+            UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:jam];
+            __weak UIViewController *shown = navigation;
+            jam.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:@"Done" image:nil identifier:nil handler:^(UIAction *a) { [shown dismissViewControllerAnimated:YES completion:nil]; }]];
+            SGPresentDark(navigation);
+            [presenter presentViewController:navigation animated:YES completion:nil];
+        });
+    };
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Web Jam" image:symbol(@"person.2.wave.2") action:page];
+    item.key = @"spotifyglass.jam";
+    if (SGJamCurrentPhase() == SGJamOff) return item;
+    item.action = nil;
+    item.subtitle = SGJamStatus();
+    SGRPlayerMenuItem *share = [SGRPlayerMenuItem itemWithTitle:@"Share Code" image:nil action:^{ SGJamShare(); }];
+    share.key = @"spotifyglass.jam.share";
+    SGRPlayerMenuItem *people = [SGRPlayerMenuItem itemWithTitle:@"People and Settings" image:nil action:page];
+    people.key = @"spotifyglass.jam.page";
+    SGRPlayerMenuItem *leave = [SGRPlayerMenuItem itemWithTitle:SGJamHosting() ? @"End Jam" : @"Leave Jam" image:nil action:^{
+        SGJamLeave();
+        [weak catcherTapped];
+    }];
+    leave.key = @"spotifyglass.jam.leave";
+    leave.destructive = YES;
+    item.children = @[share, people, leave];
+    return item;
+}
+
 // The mod's sleep timer (Shared/Player/SleepTimer.h), fading out over its Fade out choice (10 s unless picked).
 static NSString *sleepSummary(void) {
     switch (SGSleepTimerCurrentMode()) {
@@ -748,24 +849,31 @@ static NSString *sleepSummary(void) {
     }
 }
 
+static void showSleep(SGRPlayerMenuItem *button) {
+    button.on = SGSleepTimerCurrentMode() != SGSleepTimerOff;
+    button.subtitle = sleepSummary();
+}
+
 static SGRPlayerMenuItem *sleepTimerItem(SGRPlayerMenuTakeover *takeover) {
     __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Sleep Timer" image:symbol(@"moon.zzz") action:nil];
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Sleep" image:symbol(@"moon") action:nil];
     item.key = @"spotifyglass.sleepTimer";
-    item.subtitle = sleepSummary();
+    showSleep(item);
     NSMutableArray<SGRPlayerMenuItem *> *choices = [NSMutableArray array];
     void (^add)(NSString *, SGSleepTimerMode, NSTimeInterval) = ^(NSString *title, SGSleepTimerMode mode, NSTimeInterval seconds) {
         SGRPlayerMenuItem *choice = [SGRPlayerMenuItem itemWithTitle:title image:nil action:^{
             SGSetSleepTimer(mode, seconds);
-            [weak.card setSubtitle:sleepSummary() forKey:@"spotifyglass.sleepTimer"];
+            [weak.card update:@"spotifyglass.sleepTimer" with:^(SGRPlayerMenuItem *button) { showSleep(button); }];
         }];
         choice.key = [@"spotifyglass.sleepTimer." stringByAppendingString:title];
+        choice.choice = YES;
+        choice.on = mode != SGSleepTimerAtTime && mode == SGSleepTimerCurrentMode();   // a time that runs is said on top instead
         [choices addObject:choice];
     };
+    add(@"Off", SGSleepTimerOff, 0);
     add(@"End of Song", SGSleepTimerEndOfTrack, 0);
-    add(@"End of Album or Playlist", SGSleepTimerEndOfAlbum, 0);
+    add(@"End of Album", SGSleepTimerEndOfAlbum, 0);
     for (NSNumber *minutes in @[@15, @30, @45, @60, @90]) add([NSString stringWithFormat:@"%@ Minutes", minutes], SGSleepTimerAtTime, minutes.doubleValue * 60);
-    if (SGSleepTimerCurrentMode() != SGSleepTimerOff) add(@"Turn Off", SGSleepTimerOff, 0);
     item.children = choices;
     return item;
 }
@@ -775,18 +883,18 @@ static SGRPlayerMenuItem *trashItem(SGRPlayerMenuTakeover *takeover) {
     __weak SGRPlayerMenuTakeover *weak = takeover;
     NSDictionary<NSString *, NSString *> *now = SGTrashPlayingNow();
     if (!now[@"track"]) return nil;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Trash Bin" image:symbol(@"trash") action:nil];
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Never Play" image:symbol(@"nosign") action:nil];
     item.key = @"spotifyglass.trash";
-    item.subtitle = SGTrashContains(now[@"track"]) ? @"This song is in the bin" : @"Never play…";
+    item.subtitle = SGTrashContains(now[@"track"]) ? @"In the bin" : nil;
     NSMutableArray<SGRPlayerMenuItem *> *choices = [NSMutableArray array];
     void (^add)(NSString *, NSString *, SGTrashKind, NSString *, NSString *) = ^(NSString *title, NSString *uri, SGTrashKind kind, NSString *name, NSString *sub) {
         if (!uri) return;
         BOOL inBin = SGTrashContains(uri);
-        SGRPlayerMenuItem *choice = [SGRPlayerMenuItem itemWithTitle:inBin ? [@"Take Back " stringByAppendingString:[title substringFromIndex:@"Never Play ".length]] : title
+        SGRPlayerMenuItem *choice = [SGRPlayerMenuItem itemWithTitle:inBin ? [@"Take Back " stringByAppendingString:title] : title
                                                                image:nil action:^{
             if (inBin) SGTrashRemove(uri);
             else SGTrashAdd(uri, kind, name, sub);
-            [weak.card setSubtitle:inBin ? @"Taken out of the bin" : @"In the bin" forKey:@"spotifyglass.trash"];
+            [weak.card setSubtitle:inBin ? nil : @"In the bin" forKey:@"spotifyglass.trash"];
             // The song itself goes at once; an album or playlist from its next song.
             if (!inBin && kind == SGTrashTrack) SGTrashSkipNow();
         }];
@@ -794,73 +902,66 @@ static SGRPlayerMenuItem *trashItem(SGRPlayerMenuTakeover *takeover) {
         choice.key = [@"spotifyglass.trash." stringByAppendingString:uri];
         [choices addObject:choice];
     };
-    add(@"Never Play This Song", now[@"track"], SGTrashTrack, now[@"title"], now[@"artist"]);
-    add(@"Never Play This Album", now[@"album"], SGTrashAlbum, now[@"albumTitle"] ?: @"Album", now[@"artist"]);
-    add(@"Never Play This Playlist", now[@"playlist"], SGTrashPlaylist, @"Playlist", now[@"playlist"]);
+    add(@"This Song", now[@"track"], SGTrashTrack, now[@"title"], now[@"artist"]);
+    add(@"This Album", now[@"album"], SGTrashAlbum, now[@"albumTitle"] ?: @"Album", now[@"artist"]);
+    add(@"This Playlist", now[@"playlist"], SGTrashPlaylist, @"Playlist", now[@"playlist"]);
     item.children = choices;
     return item;
 }
 
+// A page of the menu's own.
+static SGRPlayerMenuItem *pageOf(NSString *title, NSString *glyph, NSString *key, NSArray<SGRPlayerMenuItem *> *rows) {
+    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:title image:symbol(glyph) action:nil];
+    item.key = key;
+    item.children = rows;
+    return item;
+}
+
+// docs/concepts/player-menu: what is used daily on the menu, what is set once or seldom a page in.
 static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NSArray<SGRPlayerMenuSpotifyRow *> *rows) {
-    NSMutableArray<SGRPlayerMenuItem *> *tiles = [NSMutableArray array], *main = [NSMutableArray array],
-                                  *feedback = [NSMutableArray array], *more = [NSMutableArray array],
-                                  *destructive = [NSMutableArray array];
+    NSMutableArray<SGRPlayerMenuItem *> *tiles = [NSMutableArray array], *go = [NSMutableArray array], *more = [NSMutableArray array], *last = [NSMutableArray array], *words = [NSMutableArray array];
     for (SGRPlayerMenuSpotifyRow *row in rows) {
         if (isClutter(row)) continue;
         const SGRPlayerMenuKnownRow *known = knownRow(row.identifier);
         SGRPlayerMenuItem *item = itemFor(t, row, known);
         switch (known ? known->place : SGRPlaceMore) {
-            case SGRPlaceTile: [tiles addObject:item]; break;
-            case SGRPlaceMain: [main addObject:item]; break;
-            case SGRPlaceFeedback: [feedback addObject:item]; break;
-            case SGRPlaceDestructive: [destructive addObject:item]; break;
+            case SGRPlaceTile:
+                // in English the tile says it in a word
+                if ([item.title caseInsensitiveCompare:@"Add to playlist"] == NSOrderedSame) item.title = @"Playlist";
+                else if ([item.title caseInsensitiveCompare:@"Add to queue"] == NSOrderedSame) item.title = @"Queue";
+                [tiles addObject:item];
+                break;
+            case SGRPlaceGo: [go addObject:item]; break;
+            case SGRPlaceDestructive: [last addObject:item]; break;
             case SGRPlaceMore: [more addObject:item]; break;
+            case SGRPlaceLyrics:
+                if ([item.title caseInsensitiveCompare:@"Lyrics"] == NSOrderedSame) item.title = @"Spotify's Lyrics";
+                [words addObject:item];
+                break;
+            case SGRPlaceNone: break;
         }
     }
-    // Tiles in the Music app's order, Share last.
-    [tiles sortUsingComparator:^NSComparisonResult(SGRPlayerMenuItem *a, SGRPlayerMenuItem *b) {
-        return knownRow(a.key) < knownRow(b.key) ? NSOrderedAscending : NSOrderedDescending;
-    }];
-    // More than three tiles never happens with kKnown as it is; the rest would be rows.
-    while (tiles.count > 3) {
-        [main insertObject:tiles.lastObject atIndex:0];
-        [tiles removeLastObject];
-    }
-    if (SGRAppleTheme()) {   // not in its row of controls (PlayerApple.x)
-        [main addObject:shuffleItem(t)];
-        [main addObject:repeatItem(t)];
-    }
-    [main addObject:speedAndPitchItem()];
-    BOOL term = SGRTermTheme();   // its player has no background and no blur to choose
-    if (!term) {
-        [main addObject:lockScreenStyleItem(t)];
-        [main addObject:backgroundStyleItem(t)];
-        [main addObject:lyricsBlurItem(t)];
-    }
-    [main addObject:lyricsSourceItem(t)];
-    [main addObject:abLoopItem(t)];
-    [main addObject:sleepTimerItem(t)];
-    SGRPlayerMenuItem *trash = trashItem(t);
-    if (trash) [main addObject:trash];
-    SGRPlayerMenuItem *editInfo = editInfoItem(t);
-    if (editInfo) [main addObject:editInfo];
-    if (term) {   // one list, "more" at its end with what Spotify has left over
-        [main addObject:lockScreenStyleItem(t)];
-        [more addObjectsFromArray:feedback];
-        [more addObjectsFromArray:destructive];
-        [feedback removeAllObjects];
-        [destructive removeAllObjects];
-    }
-    if (more.count == 1) {
-        [feedback addObject:more.firstObject];
-    } else if (more.count) {
-        SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"More" image:symbol(@"ellipsis.circle") action:nil];
-        item.key = @"spotifyglass.more";
-        item.children = more;
-        [feedback addObject:item];
-    }
-    return @[[SGRPlayerMenuSection sectionWithItems:tiles tiles:YES], [SGRPlayerMenuSection sectionWithItems:main tiles:NO],
-             [SGRPlayerMenuSection sectionWithItems:feedback tiles:NO], [SGRPlayerMenuSection sectionWithItems:destructive tiles:NO]];
+    // Both in the Music app's order.
+    NSComparator order = ^NSComparisonResult(SGRPlayerMenuItem *a, SGRPlayerMenuItem *b) { return knownRow(a.key) < knownRow(b.key) ? NSOrderedAscending : NSOrderedDescending; };
+    [tiles sortUsingComparator:order];
+    [go sortUsingComparator:order];
+    SGRPlayerMenuItem *sound = soundItem(t), *source = lyricsSourceItem(t);
+    SGRPlayerMenuSection *quick = [SGRPlayerMenuSection sectionWithItems:@[shuffleItem(t), repeatItem(t), sleepTimerItem(t), speedButton(sound)] tiles:NO];
+    quick.toggles = YES;
+
+    [words insertObject:source atIndex:0];
+    if (!SGRTermTheme()) [words insertObject:lyricsBlurItem(t) atIndex:1];   // its lyrics have no blur to choose
+    SGRPlayerMenuItem *look = pageOf(@"Look", @"circle.lefthalf.filled", @"spotifyglass.look", @[ownPlayerTheme() ? movingCoverItem(t) : backgroundStyleItem(t), lockScreenStyleItem(t)]);
+    SGRPlayerMenuItem *lyrics = pageOf(@"Lyrics", @"quote.bubble", @"spotifyglass.lyrics", words);
+    NSMutableArray<SGRPlayerMenuItem *> *mine = [@[sound, lyrics, look] mutableCopy];
+    if (SGJamCurrentPhase() != SGJamOff) [go insertObject:jamItem(t) atIndex:0];
+    else if (SGJamHasServer()) [more insertObject:jamItem(t) atIndex:0];
+    SGRPlayerMenuItem *editInfo = editInfoItem(t), *trash = trashItem(t);
+    if (editInfo) [more addObject:editInfo];
+    if (trash) [last insertObject:trash atIndex:0];
+    if (more.count) [last insertObject:pageOf(@"More", @"ellipsis.circle", @"spotifyglass.more", more) atIndex:0];
+    return @[[SGRPlayerMenuSection sectionWithItems:tiles tiles:YES], quick, [SGRPlayerMenuSection sectionWithItems:go tiles:NO],
+             [SGRPlayerMenuSection sectionWithItems:mine tiles:NO], [SGRPlayerMenuSection sectionWithItems:last tiles:NO]];
 }
 
 #pragma mark firing a row
@@ -1020,6 +1121,12 @@ static BOOL holdsContextMenu(UIViewController *controller, int depth) {
     return NO;
 }
 
+BOOL SGRPlayerMenuWillTake(UIViewController *menu) {
+    id existing = objc_getAssociatedObject(menu, &kTakeoverKey);
+    if (existing) return existing != NSNull.null;
+    return moreTappedRecently() || [objc_getAssociatedObject(presentedSheet(menu), &kClaimKey) boolValue];
+}
+
 static SGRPlayerMenuTakeover *takeoverFor(UIViewController *menu) {
     id existing = objc_getAssociatedObject(menu, &kTakeoverKey);
     if (existing) return existing == NSNull.null ? nil : existing;
@@ -1041,6 +1148,7 @@ static SGRPlayerMenuTakeover *takeoverFor(UIViewController *menu) {
     t.speedObserver = [NSNotificationCenter.defaultCenter addObserverForName:SGSpeedPitchChangedNotification object:nil
                                                                       queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         [weak.card setSubtitle:note.userInfo[@"summary"] forKey:@"spotifyglass.speedPitch"];
+        [weak.card update:@"spotifyglass.speedButton" with:^(SGRPlayerMenuItem *button) { showSpeed(button); }];
         // Pitch following speed folds its slider away, and the panel with it.
         [weak.card setExpansionHeight:SGSpeedPitchPanelHeight() forKey:@"spotifyglass.speedPitch"];
     }];

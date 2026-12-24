@@ -1,3 +1,4 @@
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRTermPage.h"
@@ -137,7 +138,7 @@ static void applyRow(UIView *cell, UIView *page, UIView *row) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    applyHairline(row);
+    if (!SGRLucidTheme()) applyHairline(row);
 }
 
 static UIView *trackRowInCell(UIView *cell) {

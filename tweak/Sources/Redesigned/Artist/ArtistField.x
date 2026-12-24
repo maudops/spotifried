@@ -43,6 +43,7 @@ static SGRArtworkField *fieldIn(UIView *page) {
     if (field) return field;
     field = [[SGRArtworkField alloc] initWithFrame:page.bounds];
     field.bleed = kBleed;
+    field.ownLight = YES;
     field.fixedColor = SGStyleLaunchColor(@"PageField", @"background-color");
     objc_setAssociatedObject(page, &kFieldKey, field, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakPage = page;

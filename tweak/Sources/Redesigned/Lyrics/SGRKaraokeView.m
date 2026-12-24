@@ -160,6 +160,9 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 
 // The word twice: dim underneath, white on top behind a mask whose feathered edge slides across it,
 // from the edge its script starts at.
+// The readings over kanji: their size of the words', and how far they tuck into the words' own room.
+static const CGFloat kRubyShare = 0.36, kRubyTuck = 4;
+
 @interface SGRKaraokeWordView : UIView
 @property (nonatomic, readonly) SGKaraokeWord *word;
 @property (nonatomic, readonly) UIView *lit;   // one label, or a host of one label per letter
@@ -168,6 +171,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 // riseEnd, which are the word's own times until the sweep says otherwise.
 @property (nonatomic) BOOL whole;
 @property (nonatomic) double riseStart, riseEnd;
+- (void)readAs:(NSString *)reading font:(UIFont *)font;
 - (void)fillTo:(CGFloat)cursor;
 - (void)floatAt:(double)ms;
 - (void)settle;
@@ -176,8 +180,29 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 @implementation SGRKaraokeWordView {
     CAGradientLayer *_fill;
     NSArray<UILabel *> *_letters;   // the wave's: each letter lit on its own, empty for a word lifted whole
+    UILabel *_dim;
+    NSArray<UILabel *> *_dimLetters;   // the dim word in letters too, once its wave begins: each goes up with the lit one
     CGFloat _filled, _lift;
     BOOL _rightToLeft;
+}
+
+// Its reading, small over it, lit by the same sweep.
+- (void)readAs:(NSString *)reading font:(UIFont *)font {
+    UIFont *small = [font fontWithSize:round(font.pointSize * kRubyShare)];
+    CGFloat high = ceil(small.lineHeight);
+    // over the kanji alone, and a long reading over a short word hangs out evenly, by a fifth of the type at most
+    NSRange kanji = SGLyricsKanjiIn(_word.text);
+    NSDictionary *set = @{NSFontAttributeName: font};
+    CGFloat from = [[_word.text substringToIndex:kanji.location] sizeWithAttributes:set].width, over = [[_word.text substringWithRange:kanji] sizeWithAttributes:set].width;
+    CGFloat wide = MIN(ceil([reading sizeWithAttributes:@{NSFontAttributeName: small}].width), over + font.pointSize * 0.4), x = from + (over - wide) / 2;
+    for (UIView *host in @[self.subviews.firstObject, _lit]) {
+        UILabel *label = wordLabel(reading, small, UIColor.whiteColor, CGRectMake(x, kRubyTuck - high, wide, high), NO);
+        label.textAlignment = NSTextAlignmentCenter;
+        label.adjustsFontSizeToFitWidth = YES;
+        label.minimumScaleFactor = 0.5;
+        [host addSubview:label];
+        host.clipsToBounds = NO;
+    }
 }
 
 - (instancetype)initWithWord:(SGKaraokeWord *)word font:(UIFont *)font rightToLeft:(BOOL)rightToLeft {
@@ -193,6 +218,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
     UILabel *dim = wordLabel(word.text, font, UIColor.whiteColor, self.bounds, rightToLeft);
     dim.alpha = kDimAlpha;
     [self addSubview:dim];
+    _dim = dim;
     BOOL waves = sgLetters && !rightToLeft && word.text.length > 1 && !SGKaraokeUnspacedScript(word.text);
     NSArray<UILabel *> *letters = nil;
     _lit = waves ? letterHost(word.text, font, self.bounds, &letters) : wordLabel(word.text, font, UIColor.whiteColor, self.bounds, rightToLeft);
@@ -249,6 +275,15 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
     NSUInteger count = _letters.count;
     double span = MAX(_riseEnd - _riseStart, sgFloatMinMs);
     double width = MIN(span, MAX(450, span * sgSpread));
+    // Left lying, the dim word was a shadow of the letters that had risen off it (the owner's iPhone, 2026-12-20).
+    if (!_dimLetters && !_dim.subviews.count && ms > _riseStart - kFloatLeadMs) {
+        NSArray<UILabel *> *letters = nil;
+        UIView *host = letterHost(_word.text, _dim.font, self.bounds, &letters);
+        host.alpha = kDimAlpha;
+        [self insertSubview:host aboveSubview:_dim];
+        _dim.hidden = YES;
+        _dimLetters = letters;
+    }
     for (NSUInteger i = 0; i < count; i++) {
         double begin = _riseStart - kFloatLeadMs + (count > 1 ? (double)i / (count - 1) : 0) * (span - width);
         double p = (ms - begin) / width, f = 0;
@@ -262,6 +297,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
         CGFloat radius = sgGlow * sgGlowGain;
         if (fabs(letter.layer.shadowOpacity - opacity) > 0.01 || letter.transform.ty != -lift) {
             letter.transform = CGAffineTransformMakeTranslation(0, -lift);
+            if (i < _dimLetters.count) _dimLetters[i].transform = letter.transform;
             letter.layer.shadowOpacity = opacity;
             letter.layer.shadowRadius = radius;
         }
@@ -273,6 +309,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
         letter.transform = CGAffineTransformIdentity;
         letter.layer.shadowOpacity = 0;
     }
+    for (UILabel *letter in _dimLetters) letter.transform = CGAffineTransformIdentity;
     _lift = 0;
     self.transform = CGAffineTransformIdentity;
 }
@@ -288,6 +325,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 @interface SGRKaraokeStyle : NSObject
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only
 @property (nonatomic, readonly) UIFont *lyrics, *pronunciation, *translation;   // nil for a text not shown
+- (SGRKaraokeStyle *)styleAt:(CGFloat)share whole:(BOOL)whole;   // at a share of the size; whole: with the translation, for a line of its own
 @property (nonatomic, readonly) SGRKaraokeStyle *backing;   // the backing row's: smaller, its translation read with the line's
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation;
 @end
@@ -319,10 +357,17 @@ static const CGFloat kSecondShare = 0.67, kThirdShare = 0.54;
     return self;
 }
 
-- (SGRKaraokeStyle *)backing {
+- (SGRKaraokeStyle *)backing { return [self styleAt:kBackingScale whole:NO]; }
+
+- (SGRKaraokeStyle *)styleAt:(CGFloat)share whole:(BOOL)whole {
     SGRKaraokeStyle *backing = [SGRKaraokeStyle new];
-    backing->_lyrics = SGRLyricsFont(round(_lyrics.pointSize * kBackingScale), UIFontWeightBold);
-    if (_pronunciation) backing->_pronunciation = SGRLyricsFont(round(_pronunciation.pointSize * kBackingScale), UIFontWeightBold);
+    backing->_lyrics = SGRLyricsFont(round(_lyrics.pointSize * share), UIFontWeightBold);
+    if (_pronunciation) backing->_pronunciation = SGRLyricsFont(round(_pronunciation.pointSize * share), UIFontWeightBold);
+    if (whole) {
+        backing->_translation = _translation;
+        backing->_order = _order;
+        return backing;
+    }
     NSMutableArray<NSNumber *> *order = [_order mutableCopy];
     [order removeObject:@(SGRLyricsTextTranslation)];
     backing->_order = order;
@@ -348,6 +393,7 @@ static const CGFloat kPairTighten = 2, kPairGap = 4, kPartGap = 6;
 @property (nonatomic, copy) NSArray<NSNumber *> *lyricOffsets, *spokenOffsets;
 @property (nonatomic) CGRect translation;   // CGRectNull without one
 @property (nonatomic) CGFloat backingTop;   // 0 without a backing row
+@property (nonatomic, copy) NSArray<NSString *> *readings;   // over the lyrics' words; nil for none
 @end
 
 @implementation SGRKaraokeLayout
@@ -363,20 +409,29 @@ typedef struct {
 
 static NSUInteger flow(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, SGRPlace *places) {
     CGFloat space = ceil([@" " sizeWithAttributes:@{NSFontAttributeName: font}].width), x = 0, offset = 0;
-    NSUInteger row = 0;
-    for (NSUInteger i = 0; i < words.count; i++) {
-        CGFloat wide = ceil([words[i].text sizeWithAttributes:@{NSFontAttributeName: font}].width);
+    NSUInteger row = 0, count = words.count;
+    CGFloat *wides = calloc(count + 1, sizeof(CGFloat));
+    for (NSUInteger i = 0; i < count; i++) wides[i] = [words[i].text sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    for (NSUInteger i = 0; i < count; i++) {
+        BOOL runsOn = i + 1 < count && words[i + 1].joined;
+        // a syllable is as wide as it is drawn, or a word of several stood apart by what the rounding put between them
+        CGFloat wide = runsOn ? wides[i] : ceil(wides[i]), unit = wides[i];
         CGFloat lead = x > 0 && !words[i].joined ? space : 0;
-        if (x > 0 && x + lead + wide > width) {
+        // A row ends between words: one timed by its syllables goes down whole ("on/ly", the owner's iPhone, 2026-12-20)
+        BOOL begins = i == 0 || SGKaraokeMayBreak(words[i - 1], words[i]);
+        for (NSUInteger j = i + 1; begins && j < count && !SGKaraokeMayBreak(words[j - 1], words[j]); j++) unit += wides[j];
+        BOOL fits = begins && ceil(unit) <= width;
+        if (x > 0 && x + lead + (fits ? ceil(unit) : ceil(wides[i])) > width && (begins || x + ceil(wides[i]) > width)) {
             x = lead = 0;
             row++;
         }
         x += lead;
         offset += lead;
-        places[i] = (SGRPlace){x, wide, offset, row};
+        places[i] = (SGRPlace){x, ceil(wides[i]), offset, row};
         x += wide;
         offset += wide;
     }
+    free(wides);
     return words.count ? row + 1 : 0;
 }
 
@@ -422,15 +477,16 @@ static NSArray<NSNumber *> *offsetsOf(SGRPlace *places, NSUInteger count) {
     return offsets;
 }
 
-// A text of words on its own, from `top`; returns where it ends.
-static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, BOOL right, CGFloat top,
+// A text of words on its own, from `top`; returns where it ends. `over`: room over each row for the readings.
+static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, BOOL right, CGFloat top, CGFloat over,
                       NSArray<NSValue *> **frames, NSArray<NSNumber *> **offsets) {
     NSUInteger count = words.count;
     SGRPlace *places = calloc(count + 1, sizeof(SGRPlace));
     CGRect *rects = calloc(count + 1, sizeof(CGRect));
     NSUInteger *groups = calloc(count + 1, sizeof(NSUInteger));
     NSUInteger rows = flow(words, font, width, places);
-    CGFloat row = ceil(font.lineHeight) - kRowTighten, high = ceil(font.lineHeight);
+    CGFloat row = ceil(font.lineHeight) - kRowTighten + over, high = ceil(font.lineHeight);
+    top += over;
     for (NSUInteger i = 0; i < count; i++) {
         rects[i] = CGRectMake(places[i].x, top + places[i].row * row, places[i].width, high);
         groups[i] = places[i].row;
@@ -450,7 +506,7 @@ static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat wid
 // leading one with the other's words under it, each under the word it starts with, as Apple Music sets
 // its pronunciation, so a syllable reads under the syllable it sounds. Returns where the pair ends.
 static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray<SGKaraokeWord *> *under, UIFont *underFont,
-                       CGFloat width, BOOL right, CGFloat top, NSArray<NSValue *> **leadFrames, NSArray<NSNumber *> **leadOffsets,
+                       CGFloat width, BOOL right, CGFloat top, CGFloat over, NSArray<NSValue *> **leadFrames, NSArray<NSNumber *> **leadOffsets,
                        NSArray<NSValue *> **underFrames, NSArray<NSNumber *> **underOffsets) {
     NSUInteger leads = lead.count, unders = under.count, count = leads + unders;
     SGRPlace *places = calloc(count + 1, sizeof(SGRPlace));
@@ -470,6 +526,7 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
     CGFloat y = top, bottom = top;
     NSUInteger j = 0;
     for (NSUInteger r = 0; r < rows; r++) {
+        y += over;
         for (NSUInteger i = 0; i < leads; i++) {
             if (places[i].row != r) continue;
             rects[i] = CGRectMake(places[i].x, y, places[i].width, leadHigh);
@@ -526,7 +583,7 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
 
 // The Lyrics page's romanisation: whether it is on, and whether the song reads Japanese, read once a
 // build on the main thread, where each line's Latin reading is worked out and kept on the line too.
-static BOOL sg_romanised, sg_japanese;
+static BOOL sg_romanised, sg_japanese, sg_furigana;
 
 // What a line shows under its words: its romanisation, when asked for, above its translation.
 static NSString *secondaryText(SGKaraokeLine *line) {
@@ -536,15 +593,45 @@ static NSString *secondaryText(SGKaraokeLine *line) {
     return [NSString stringWithFormat:@"%@\n%@", romanised, translation];
 }
 
+// A line as it is drawn, what it has in brackets behind it, and in which style: a line all in brackets is small as a whole,
+// and one with a word too long for the page at this size is set in the size it fits in, so nothing runs off the edge.
+static SGKaraokeLine *drawn(SGKaraokeLine *line) {
+    static char kApartKey;
+    SGKaraokeLine *apart = objc_getAssociatedObject(line, &kApartKey);
+    if (!apart) {
+        apart = SGKaraokeBracketsApart(line);
+        objc_setAssociatedObject(line, &kApartKey, apart == line ? (id)NSNull.null : apart, OBJC_ASSOCIATION_RETAIN);
+    }
+    return (id)apart == NSNull.null ? line : apart;
+}
+
+static SGRKaraokeStyle *styleOf(SGKaraokeLine *set, CGFloat width, SGRKaraokeStyle *style) {
+    if (set.aside) style = [style styleAt:kBackingScale whole:YES];
+    CGFloat size = style.lyrics.pointSize, widest = 0;
+    NSArray<SGKaraokeWord *> *words = set.words;
+    for (NSUInteger i = 0; i < words.count;) {
+        NSMutableString *unit = [words[i].text mutableCopy] ?: [NSMutableString string];
+        for (i++; i < words.count && !SGKaraokeMayBreak(words[i - 1], words[i]); i++) [unit appendString:words[i].text ?: @""];
+        if (unit.length * size > width) widest = MAX(widest, [unit sizeWithAttributes:@{NSFontAttributeName: style.lyrics}].width + 2);
+    }
+    return widest > width ? [style styleAt:MAX(0.45, floor(size * width / widest) / size) whole:YES] : style;
+}
+
 // The texts a line has, in the style's order, the lyrics and their pronunciation set as a pair where
 // the order has them side by side, and the backing row after the lyrics. `right` is the side a backing
 // row keeps to, its line's; -1 for a line of its own, which takes its side from its voice and script.
 static SGRKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGRKaraokeStyle *style, NSInteger right) {
     SGRKaraokeLayout *layout = [SGRKaraokeLayout new];
+    SGKaraokeLine *whole = line;   // its translation and reading may have come since
+    line = drawn(line);
+    SGRKaraokeStyle *full = style;
+    style = styleOf(line, width, style);
     layout.right = right >= 0 ? right : alignsRight(line);
     layout.translation = CGRectNull;
+    layout.readings = sg_furigana ? SGLyricsFurigana(line.words) : nil;
+    CGFloat over = layout.readings ? ceil([style.lyrics fontWithSize:round(style.lyrics.pointSize * kRubyShare)].lineHeight) - kRubyTuck : 0;
     NSArray<SGKaraokeWord *> *spoken = style.pronunciation ? line.pronunciation.words : nil;
-    NSString *translation = style.translation ? secondaryText(line) : nil;
+    NSString *translation = style.translation ? secondaryText(whole) : nil;
     NSMutableArray<NSNumber *> *parts = [NSMutableArray array];
     for (NSNumber *text in style.order) {
         if (text.integerValue == SGRLyricsTextPronunciation && !spoken.count) continue;
@@ -571,7 +658,7 @@ static SGRKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGRKaraokeSt
             NSArray<NSNumber *> *pairedOffsets;
             y = layPair(lyrics ? line.words : spoken, lyrics ? style.lyrics : style.pronunciation,
                         lyrics ? spoken : line.words, lyrics ? style.pronunciation : style.lyrics,
-                        width, layout.right, y, &frames, &offsets, &pairedFrames, &pairedOffsets);
+                        width, layout.right, y, lyrics ? over : 0, &frames, &offsets, &pairedFrames, &pairedOffsets);
             layout.lyricFrames = lyrics ? frames : pairedFrames;
             layout.lyricOffsets = lyrics ? offsets : pairedOffsets;
             layout.spokenFrames = lyrics ? pairedFrames : frames;
@@ -579,7 +666,7 @@ static SGRKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGRKaraokeSt
             p++;
             lyrics = YES;
         } else {
-            y = layRun(lyrics ? line.words : spoken, lyrics ? style.lyrics : style.pronunciation, width, layout.right, y, &frames, &offsets);
+            y = layRun(lyrics ? line.words : spoken, lyrics ? style.lyrics : style.pronunciation, width, layout.right, y, lyrics ? over : 0, &frames, &offsets);
             if (lyrics) {
                 layout.lyricFrames = frames;
                 layout.lyricOffsets = offsets;
@@ -590,7 +677,7 @@ static SGRKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGRKaraokeSt
         }
         if (lyrics && right < 0 && line.backing.words.count) {
             layout.backingTop = y + kBackingGap;
-            y = layout.backingTop + layOut(line.backing, width, style.backing, sgBackingMode == 2 ? !layout.right : layout.right).height;
+            y = layout.backingTop + layOut(line.backing, width, full.backing, sgBackingMode == 2 ? !layout.right : layout.right).height;
         }
     }
     layout.height = y;
@@ -775,6 +862,10 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL backing = under != nil;
     SGRKaraokeLayout *layout = layOut(line, width, style, backing ? (sgBackingMode == 2 ? !under.right : under.right) : -1);
     _right = layout.right;
+    SGRKaraokeStyle *full = style;
+    SGKaraokeLine *whole = line;
+    line = drawn(line);
+    style = styleOf(line, width, style);
     NSMutableArray<SGRKaraokeSweep *> *sweeps = [NSMutableArray array];
     SGRKaraokeSweep *sung = [self sweepOf:line.words font:style.lyrics frames:layout.lyricFrames offsets:layout.lyricOffsets
                                 wholeFrom:wholeFrom(line, sweepsEstimates)];
@@ -785,7 +876,11 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _sweeps = sweeps;
     _words = [sung.words ?: @[] arrayByAddingObjectsFromArray:spoken.words ?: @[]];
     _lyricWords = sung.words;
+    for (NSUInteger i = 0; i < layout.readings.count && i < _lyricWords.count; i++) {
+        if (layout.readings[i].length) [_lyricWords[i] readAs:layout.readings[i] font:style.lyrics];
+    }
 
+    if (line.aside) for (SGRKaraokeWordView *word in _words) word.alpha = kBackingAlpha;
     if (!CGRectIsNull(layout.translation)) {
         _translation = [[UILabel alloc] initWithFrame:layout.translation];
         _translation.numberOfLines = 0;
@@ -793,11 +888,11 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _translation.textColor = UIColor.whiteColor;
         _translation.alpha = kDimAlpha;
         _translation.textAlignment = sgAlign == 1 ? NSTextAlignmentCenter : _right ? NSTextAlignmentRight : NSTextAlignmentLeft;
-        _translation.text = secondaryText(line);
+        _translation.text = secondaryText(whole);
         [self addSubview:_translation];
     }
     if (layout.backingTop > 0) {
-        _backing = [[SGRKaraokeLineView alloc] initWithLine:line.backing width:width style:style.backing under:self blurred:NO
+        _backing = [[SGRKaraokeLineView alloc] initWithLine:line.backing width:width style:full.backing under:self blurred:NO
                                             sweepsEstimates:sweepsEstimates];
         _backing.alpha = kBackingAlpha;
         _backing.frame = CGRectMake(0, layout.backingTop, width, _backing.bounds.size.height);
@@ -1794,6 +1889,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
 // layout off it reads them; clears it otherwise.
 - (void)romanise {
     sg_romanised = _lines && SGFlag(SGKeyLyricsRomanised, NO);
+    sg_furigana = _lines && SGFlag(SGKeyLyricsFurigana, NO) && SGLyricsLooksJapanese(_lines);
     sg_japanese = sg_romanised && SGLyricsLooksJapanese(_lines);
     for (SGKaraokeLine *line in _lines) {
         line.romanised = sg_romanised ? SGLyricsRomanised(SGKaraokeLineText(line), sg_japanese) : nil;

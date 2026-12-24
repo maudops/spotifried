@@ -125,7 +125,7 @@ static void presentStyleSheet(UIViewController *owner) {
     NSArray<NSString *> *backings = @[@"As the source sets them", @"Smaller and dimmer", @"To the side"];
     SGModRow *backing = SGMenuRow(@"Backing vocals", backings, ^NSString *{ return backings[(NSUInteger)MAX(0, MIN(2, SGInt(SGRKeyLyricsBacking, 0)))]; },
                                   ^(NSInteger index) { SGRSetLyricsLayoutValue(SGRKeyLyricsBacking, index, sheetPage); });
-    backing.subtitle = @"Where the source marks them (Apple Music, Spicy Lyrics)";
+    backing.subtitle = @"Marked by the source, or in brackets";
     NSArray<SGModRow *> *layoutRows = @[align, dim, scale, backing];
     SGModRow *reset = SGActionRow(@"Reset to default", @"Apple Music's look, the system font and its animation", ^{
         SGRResetLyricsLook(nil);   // the sheet and the page both read the look again

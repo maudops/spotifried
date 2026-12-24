@@ -10,11 +10,16 @@
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRWallpaper.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
+#import "Redesigned/Playlist/Playlist.h"
+#import "Redesigned/Kit/SGRTermPage.h"
 
 static char kAmbientKey, kListKey;
 
 // The cover (Home's Background is a cover and a song has one), or your photo where its scope reaches (SGRWallpaper.h).
 static BOOL wantedOn(SGRWallpaperPlace place) {
+    if (SGRLucidTheme() && place == SGRWallpaperPlaceOther) return YES;   // the song's light
     if (!SGRHomeGlassStyle()) return NO;
     NSInteger mode = SGInt(SGRKeyHomeBackground, 0);
     if (mode == SGRBackgroundWallpaper) return SGRWallpaperShowsOn(place);
@@ -56,6 +61,8 @@ static void deepClear(UIView *view, UIView *ambient, UIView *page, NSMutableArra
     CGColorRef color = view.layer.backgroundColor;
     CGRect frame = [view convertRect:view.bounds toView:page];
     BOOL large = frame.size.width >= 200 && frame.size.height >= 60;
+    // a header that comes after its page (the profile's): dropShades was too early for it
+    if (SGRLucidTheme() && frame.size.width >= 300 && [NSStringFromClass(view.class) hasSuffix:@"GradientView"]) view.hidden = YES;
     if (SGIsBaseSurface(color)) {
         view.layer.backgroundColor = NULL;
         if (large) [found addObject:[NSString stringWithFormat:@"cleared %@ %@", NSStringFromClass(view.class), NSStringFromCGRect(frame)]];
@@ -195,7 +202,7 @@ static BOOL insideDressedPage(CALayer *layer) {
     if (!view) return;
     dressPage(view, SGRWallpaperPlaceOther);
     for (UIView *sub in view.subviews) {
-        if ([sub isKindOfClass:UIScrollView.class]) dropTopEdge((UIScrollView *)sub, wantedOn(SGRWallpaperPlaceOther));
+        if ([sub isKindOfClass:UIScrollView.class]) dropTopEdge((UIScrollView *)sub, wantedOn(SGRWallpaperPlaceOther) && !SGRLucidTheme());
     }
 }
 %end
@@ -229,23 +236,134 @@ static NSSet<Class> *otherPages(void) {
             if (page) [found addObject:page];
             else SGLog(@"page background: %@ not found, left as Spotify draws it", name);
         }
+        if (SGRLucidTheme()) for (NSString *name in @[
+            @"HighlightsStats_SummaryPageImpl.SummaryViewController",
+            @"Browse_GenrePageImpl.GenrePageViewController",
+            @"LiveEvents_LiveEventsPageImpl.LiveEventsPageViewController",
+            @"HighlightsStats_StatsDetailsPageImpl.StatsDetailsViewController",
+            @"AllBoarding_AllBoardingPlatformImpl.ContentPickerViewController",
+        ]) {
+            Class page = NSClassFromString(name);
+            if (page) [found addObject:page];
+            else SGLog(@"page background: %@ not found, left as Spotify draws it", name);
+        }
+        if (SGRLucidTheme()) [found removeObject:NSClassFromString(@"Search_FeatureImpl.SearchUIContainerViewControllerImpl")];   // black, as Search is (LucidSearch.x)
         pages = found;
     });
     return pages;
 }
 
-%hook UIViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    if (![otherPages() containsObject:object_getClass(self)]) return;
+// Asked by -class: a page something observes has a class of KVO's own (NSKVONotifying_..., trace lucid, Mac, 0.102.76), and
+// by object_getClass Recents, the stats, the profile and the typing page were never known.
+static BOOL isOther(UIViewController *page) {
+    return [otherPages() containsObject:page.class];
+}
+
+static void dressOther(UIViewController *self) {
+    if (!isOther(self)) return;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!view) return;
     // Search's typing page is Search's.
-    SGRWallpaperPlace place = [NSStringFromClass(object_getClass(self)) hasPrefix:@"Search_"] ? SGRWallpaperPlaceSearch : SGRWallpaperPlaceOther;
+    SGRWallpaperPlace place = [NSStringFromClass(object_getClass(self)) hasPrefix:@"Search_"] && !SGRLucidTheme() ? SGRWallpaperPlaceSearch : SGRWallpaperPlaceOther;
     dressPage(view, place);
     for (UIView *sub in view.subviews) {
-        if ([sub isKindOfClass:UIScrollView.class]) dropTopEdge((UIScrollView *)sub, wantedOn(place));
+        if ([sub isKindOfClass:UIScrollView.class]) dropTopEdge((UIScrollView *)sub, wantedOn(place) && !SGRLucidTheme());   // Lucid's light is near black at the top, as that edge is
     }
+}
+
+// The artist and podcast pickers' white search box.
+static void dressSearchBar(UISearchBar *bar) {
+    static char kDressedKey;
+    UITextField *field = bar.searchTextField;
+    UIColor *quiet = [UIColor colorWithWhite:1 alpha:0.6];
+    // Spotify sets its own words again, dark
+    if (![(field.attributedPlaceholder.length ? [field.attributedPlaceholder attributesAtIndex:0 effectiveRange:NULL] : nil)[NSForegroundColorAttributeName] isEqual:quiet] && field.placeholder.length)
+        field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:field.placeholder attributes:@{NSForegroundColorAttributeName: quiet}];
+    if (objc_getAssociatedObject(bar, &kDressedKey)) return;
+    objc_setAssociatedObject(bar, &kDressedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CGSize size = CGSizeMake(40, 44);
+    UIImage *pane = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIColor colorWithWhite:1 alpha:0.1] setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, size} cornerRadius:14] fill];
+    }];
+    [bar setSearchFieldBackgroundImage:[pane resizableImageWithCapInsets:UIEdgeInsetsMake(15, 15, 15, 15)] forState:UIControlStateNormal];
+    field.textColor = UIColor.whiteColor;
+    field.leftView.tintColor = quiet;
+    UIImageView *glass = [field.leftView isKindOfClass:UIImageView.class] ? (UIImageView *)field.leftView : nil;
+    glass.image = [glass.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
+// What Spotify lays under those pages' tops, black or a colour of its own, over the light. Walked for as the page lays out.
+static void dropShades(UIViewController *page) {
+    if (!SGRLucidTheme() || !isOther(page)) return;
+    SGForEachView(page.viewIfLoaded, ^(UIView *v) {
+        if ([v isKindOfClass:UISearchBar.class]) dressSearchBar((UISearchBar *)v);
+        NSString *kind = NSStringFromClass(v.class);
+        if ([kind hasSuffix:@"SearchBarView"] && [v.superview.accessibilityIdentifier containsString:@"Cancel"]) v.hidden = YES;   // the word alone
+        if (![kind hasSuffix:@"GradientView"]) return;
+        CGFloat wide = v.bounds.size.width;
+        if (wide >= 300 || wide == 0) v.hidden = YES;
+    });
+}
+
+// What holds a pushed page while it loads is black, and Spotify fades the page in over it: each came in as a black page
+// (film recentsopen, Mac, 0.102.76). In Lucid the light is there from the first frame. A tab's own has its own way in.
+static UIImage *tappedCover(void);
+static UIView *loadingBackdrop(void);
+static NSString *sg_opening;   // what the last link opened
+
+// Gone once the page itself is over it; a slow one keeps it until then.
+static void dropTapped(UIView *hero, __weak UIViewController *loader, NSInteger tries) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (tries < 25 && loader && !loader.childViewControllers.count) dropTapped(hero, loader, tries + 1);
+        else [hero removeFromSuperview];
+    });
+}
+
+static void lightLoader(UIViewController *loader) {
+    if (SGRPageDrawn() || loader.navigationController.viewControllers.count < 2) return;
+    if (![NSStringFromClass(loader.class) hasPrefix:@"Tome_PageTemplateImpl.LoadableTemplate"] && ![NSStringFromClass(loader.class) hasPrefix:@"Tome_PageLoaderViewImpl.SPTMusicClientPageLoader"]) return;
+    UIView *page = loader.viewIfLoaded;
+    if (!SGRLucidTheme()) {   // the other themes: a playlist's, in the tapped cover and its colour
+        static char kTappedKey;
+        if (!page || objc_getAssociatedObject(loader, &kTappedKey) || SGStyleLaunchColor(@"PageField", @"background-color")) return;
+        UIImage *cover = [sg_opening containsString:@":playlist:"] ? tappedCover() : nil;
+        if (!cover) return;
+        objc_setAssociatedObject(loader, &kTappedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIView *under = loadingBackdrop() ?: [UIView new];
+        under.frame = page.bounds;
+        under.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [page insertSubview:under atIndex:0];
+        SGRPlaylistShowTapped(under, cover);
+        dropTapped(under, loader, 0);
+        return;
+    }
+    SGRAmbientView *light = ambientOf(loader);   // held by the controller, so the view is not taken for a dressed page
+    if (light.superview == loader.viewIfLoaded) return;
+    [light placeInPage:loader.viewIfLoaded];
+    [light layoutIfNeeded];
+    // A playlist's has the cover that was tapped, where the page will have it: the page slides in with it (film openk2, Mac).
+    UIImage *cover = [sg_opening containsString:@":playlist:"] ? tappedCover() : nil;
+    SGTrace(@"reveal", @"loading page for %@, %@", sg_opening, cover ? @"the tapped cover on it" : @"no cover");
+    if (!cover) return;
+    UIView *hero = SGRPlaylistShowTapped(loader.view, cover);
+    [loader.view insertSubview:hero aboveSubview:light];
+    dropTapped(hero, loader, 0);
+}
+
+%hook UIViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    dressOther((UIViewController *)self);
+    dropShades((UIViewController *)self);
+}
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    lightLoader((UIViewController *)self);
+}
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    dropShades((UIViewController *)self);
 }
 %end
 
@@ -313,6 +431,13 @@ static CFTimeInterval sg_tappedAt;
 static const CFTimeInterval kTapOpens = 1.5;
 static const CGFloat kMinTappedCover = 40;
 
+%hook SPTURISchemeDispatcher
+- (BOOL)handleURI:(NSURL *)uri context:(id)context {
+    sg_opening = [uri isKindOfClass:NSURL.class] ? uri.absoluteString : nil;
+    return %orig;
+}
+%end
+
 %hook UIWindow
 - (void)sendEvent:(UIEvent *)event {
     if (event.type == UIEventTypeTouches) {
@@ -329,6 +454,9 @@ static const CGFloat kMinTappedCover = 40;
 // The largest picture in the nearest view around the tap that has one, no further out than the list it is in.
 static UIImage *tappedCover(void) {
     if (CACurrentMediaTime() - sg_tappedAt > kTapOpens) return nil;
+    // Liked Songs has no cover on its page, whatever its tile shows
+    NSString *liked = SGRLucidTheme() ? SGRLucidLikedName() : nil;
+    for (UIView *v = sg_tapped; liked && v && ![v isKindOfClass:UIScrollView.class]; v = v.superview) if ([v.accessibilityLabel hasPrefix:liked]) return nil;
     for (UIView *v = sg_tapped; v && ![v isKindOfClass:UIScrollView.class] && ![v isKindOfClass:UIWindow.class]; v = v.superview) {
         __block UIImage *cover = nil;
         __block CGFloat widest = kMinTappedCover - 1;
@@ -339,7 +467,7 @@ static UIImage *tappedCover(void) {
             widest = sub.bounds.size.width;
             cover = image;
         });
-        if (cover) return cover;
+        if (cover) return SGRIsHeart(cover) ? nil : cover;
     }
     return nil;
 }
@@ -348,7 +476,7 @@ static UIImage *tappedCover(void) {
 // tapped, so the page is already in it as it opens.
 static UIView *loadingBackdrop(void) {
     NSString *since = sg_tappedAt ? [NSString stringWithFormat:@"%.2f s after the tap", CACurrentMediaTime() - sg_tappedAt] : @"no tap";
-    if (wantedOn(SGRWallpaperPlaceOther)) {
+    if (wantedOn(SGRWallpaperPlaceOther) && !SGRLucidTheme()) {   // Lucid lights a playlist by its own cover
         SGTrace(@"reveal", @"curtain up %@, over the app's background", since);
         SGRAmbientView *ambient = [SGRAmbientView new];
         ambient.followsPlaying = YES;
@@ -368,6 +496,14 @@ static UIView *loadingBackdrop(void) {
     }
     UIImage *cover = tappedCover();
     SGTrace(@"reveal", @"curtain up %@, %@", since, cover ? @"in the tapped cover's colour" : @"no cover found, the theme's background");
+    if (!cover && SGRLucidTheme()) {   // Liked Songs: in the light the page has, not black
+        SGRAmbientView *ambient = [SGRAmbientView new];
+        ambient.followsPlaying = YES;
+        ambient.mode = SGRAmbientModeNow();
+        ambient.blur = SGInt(SGRKeyHomeBackgroundBlur, 60);
+        [ambient refresh];
+        return ambient;
+    }
     if (!cover) return nil;
     SGRArtworkField *field = [[SGRArtworkField alloc] initWithFrame:CGRectZero];
     [field setArtwork:cover identity:nil animated:NO];
@@ -378,5 +514,6 @@ static UIView *loadingBackdrop(void) {
     if (!SGRedesignedUI()) return;
     %init;
     SGRRevealBackdrop = loadingBackdrop;
+    SGRRevealTapped = tappedCover;
     SGRequireClasses(@[@"_TtC23NavigationUI_TabBarImpl18TabBarGradientView"]);
 }

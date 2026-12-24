@@ -9,6 +9,7 @@
 #import "Core/SGCore.h"
 #import "SGRApple.h"
 #import "SGRKit.h"
+#import "SGRMusicIcons.h"
 
 
 static const CGFloat kCheckSize = 19;
@@ -72,6 +73,6 @@ static void showState(UIButton *button) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI() || !SGRPlainCheckOn()) return;
+    if (!SGRedesignedUI() || !SGRPlainCheckOn() || SGRMusicIcons()) return;
     %init;
 }

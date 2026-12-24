@@ -11,6 +11,8 @@
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Redesigned/Pod/Pod.h"
 #import "Library.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 // The DJ's tile or row, left out by Hide clutter. Its cell stays in the list unseen, so a list in another order, or
 // filtered, is caught: the cell at the place left out is no longer the DJ's and the place goes back.
@@ -29,6 +31,7 @@ static NSIndexPath *djIn(UICollectionView *list) {
     if (SGRTermTheme()) SGRTermLibraryList((UICollectionView *)self);
     else if (SGRDeckTheme()) SGRDeckLibraryList((UICollectionView *)self);
     else if (SGRPodTheme()) SGRPodLibraryList((UICollectionView *)self);
+    else if (SGRLucidTheme()) SGRLucidLibrary((UICollectionView *)self);
     else SGRRegrid((UICollectionView *)self, SGRLayoutLibraryColumns() ?: SGRAppleTheme() ? 2 : 3, SGRLayoutGap(16), 0);
     SGRAppleLibrary((UICollectionView *)self);
     if (!SGDeclutter(SGDeclutterLibraryDJ)) return;
@@ -41,7 +44,7 @@ static NSIndexPath *djIn(UICollectionView *list) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    if (!SGRAppleTheme() && !SGRDeckTheme() && !SGRPodTheme() && !SGDeclutter(SGDeclutterLibraryDJ) && !SGRLayoutLibraryColumns() && SGRLayoutDensityNow() == SGRDensityComfortable) return;
+    if (!SGRAppleTheme() && !SGRDeckTheme() && !SGRPodTheme() && !SGRLucidTheme() && !SGDeclutter(SGDeclutterLibraryDJ) && !SGRLayoutLibraryColumns() && SGRLayoutDensityNow() == SGRDensityComfortable) return;
     %init;
     SGRequireClasses(@[@"_TtC21YourLibrary_CommonKit25YourLibraryCollectionView"]);
 }

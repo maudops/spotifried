@@ -1,3 +1,5 @@
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "SGRAmbient.h"
 #import "Core/SGCore.h"
 #import "SGRField.h"
 #import "SGRFlow.h"
@@ -55,6 +57,7 @@ static CAGradientLayer *fillRamp(CGFloat start, CGFloat end, BOOL rising) {
 static const CGFloat kLyricsBlur = 0.3;
 
 @implementation SGRArtworkField {
+    SGRAmbientView *_ambient;
     UIVisualEffectView *_lyricsBlur;
     UIViewPropertyAnimator *_lyricsBlurAnimator;
     BOOL _lyricsBlurred;
@@ -146,7 +149,19 @@ static const CGFloat kLyricsBlur = 0.3;
     }
     _fillBlurLayers = blurLayers;
     _fillBlurMasks = blurMasks;
+    // Lucid's pages are all in the light of the song that plays; the field still says what colour the cover has.
+    if (SGRLucidTheme()) {
+        _ambient = [SGRAmbientView new];
+        _ambient.followsPlaying = YES;
+        [self addSubview:_ambient];
+    }
     return self;
+}
+
+- (void)setOwnLight:(BOOL)own {
+    _ownLight = own;
+    _ambient.followsPlaying = !own;
+    _ambient.artwork = own ? _image : nil;
 }
 
 - (UIColor *)fieldColor {
@@ -175,6 +190,7 @@ static const CGFloat kLyricsBlur = 0.3;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _solid.frame = painted;
+    _ambient.frame = CGRectMake(0, 0, bounds.size.width, MAX(bounds.size.height, windowHeight(self)));
     _lyricsBlur.frame = painted;
     if (_lyricsBlur) [self bringSubviewToFront:_lyricsBlur];
     CGFloat height = windowHeight(self), total = MAX(1, painted.size.height);
@@ -429,6 +445,7 @@ static const CGFloat kLyricsBlur = 0.3;
     if (!image || image == _image || (identity && [identity isEqualToString:_identity])) return;
     _image = image;
     _identity = [identity copy];
+    if (_ownLight) _ambient.artwork = image;
     _fill.contents = (__bridge id)image.CGImage;
     _fill.hidden = !_fills || _fluid || _flows || !image.CGImage;
     [self readPaletteForImage:image animated:animated];

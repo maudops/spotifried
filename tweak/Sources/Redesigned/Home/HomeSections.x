@@ -25,6 +25,8 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRApple.h"
 #import "Home.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 typedef NS_ENUM(NSInteger, SGRHomeKind) {
     SGRHomeKindPending,   // the section's root is not in the cell yet: left as it is
@@ -156,6 +158,7 @@ static void expand(UICollectionViewCell *cell) {
     } else {
         logOnce([@"sized a section before its root was in, left as it is: " stringByAppendingString:rootName ?: @"no root"]);
     }
+    if (SGRLucidTheme() && rootName) SGRLucidHomeSection(cell, attributes.indexPath.section, [rootName containsString:@"TouchCancellingCollectionView"], kind == SGRHomeKindDrop);
     SGRHomeProbeEnd(SGRHomeProbeSections, began);
     return result;
 }

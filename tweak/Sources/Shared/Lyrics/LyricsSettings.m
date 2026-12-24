@@ -61,6 +61,14 @@ SGModRow *SGLyricsRomanisedRow(void) {
     return row;
 }
 
+SGModRow *SGLyricsFuriganaRow(void) {
+    SGModRow *row = SGOptionRow(@"Readings over kanji", @"Japanese songs, in hiragana", SGKeyLyricsFurigana);
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRomanisedDidChangeNotification object:nil];
+    };
+    return row;
+}
+
 // Read wherever lines are timed, so it applies as the thumb moves.
 SGModRow *SGLyricsDelayRow(void) {
     return SGSliderRow(@"Delay", nil, 0, 1000, 25, ^double { return SGKaraokeDelayMs(); },

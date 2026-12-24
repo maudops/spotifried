@@ -22,6 +22,8 @@
 #import "Redesigned/Pod/Pod.h"
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Kit/SGRApple.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 static const CGFloat kScale = 1.4, kSmallest = 120, kSmallestSide = 80, kHeading = 40;
 static const NSInteger kGradientDefault = 0, kGradientCustom = 1, kGradientSong = 2;
@@ -40,6 +42,8 @@ static _Thread_local BOOL sg_enlarging, sg_sidewaying;
 static const CGFloat kSideWidth = 232, kSideHeight = 64;
 // The narrowest size kSmallest or more wide the running provider made, at Spotify's width: its cards.
 static _Thread_local CGFloat sg_cardWidth;
+static _Thread_local CGSize sg_lucidCard;
+static char kLucidKey;
 static NSInteger sg_topIndex = NSIntegerMax;
 // Where the shortcuts and the top shelf are in the page, to put the shelf right after the shortcuts.
 static NSIndexPath *sg_shortcutsPath, *sg_topPath;
@@ -73,9 +77,12 @@ NSArray<NSString *> *SGRHomeSidewaysShelves(void) {
     return names;
 }
 
+// Lucid's shelves are all of one size, each under its own heading.
+static BOOL topPicks(void) { return SGFlag(SGRKeyHomeTopPicks, NO) && !SGRLucidTheme(); }
+
 // Top picks draws the first shelf large; the Wide card shape (SGRLayout.h) draws every shelf large.
 static BOOL largeShelves(void) {
-    return SGFlag(SGRKeyHomeTopPicks, NO) || SGRLayoutShapeNow() == SGRShapeWide;
+    return topPicks() || (SGRLayoutShapeNow() == SGRShapeWide && !SGRLucidTheme());
 }
 
 // The layout a wrapped provider belongs to, set once the layout is made.
@@ -94,6 +101,7 @@ static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionVi
             BOOL was = sg_sidewaying;
             CGFloat wasWidth = sg_cardWidth;
             sg_sidewaying = YES;
+            sg_lucidCard = [objc_getAssociatedObject(layout, &kLucidKey) CGSizeValue];
             sg_cardWidth = 0;   // this shelf's cards, not the narrowest of the last one's
             NSCollectionLayoutSection *made = provider(section, environment);
             sg_sidewaying = was;
@@ -165,6 +173,12 @@ static CGFloat growth(CGFloat width) {
         if (sg_cardWidth <= 0 || width.dimension < sg_cardWidth) sg_cardWidth = width.dimension;
         CGFloat wide = SGRDeckTheme() ? SGRHomeDeckCardWidth : kSideWidth, tall = SGRDeckTheme() ? SGRHomeDeckCardHeight : kSideHeight;
         if (SGRTermTheme()) wide = sg_cardWidth < 120 ? 94 : 138, tall = sg_cardWidth < 120 ? 143 : 185;   // covers of 100 and 142 (HomeSideways.x)
+        if (SGRLucidTheme()) {
+            wide = sg_lucidCard.width ?: SGRLucidShelfWidth, tall = sg_lucidCard.height ?: SGRLucidShelfHeight;
+            // the row of them all: as many cards and the gaps between, which do not grow
+            NSInteger count = MAX(1, lround((width.dimension + SGRLucidShelfGap) / (sg_cardWidth + SGRLucidShelfGap)));
+            return %orig([NSCollectionLayoutDimension absoluteDimension:count * (wide + SGRLucidShelfGap) - SGRLucidShelfGap], [NSCollectionLayoutDimension absoluteDimension:tall]);
+        }
         if (SGRPodTheme()) wide = 76, tall = 102;   // the concept's cover flow: covers of 74 and the middle one of 86 (S.home)
         return %orig([NSCollectionLayoutDimension absoluteDimension:round(width.dimension * wide / sg_cardWidth)], [NSCollectionLayoutDimension absoluteDimension:tall]);
     }
@@ -198,7 +212,7 @@ static NSArray<NSIndexPath *> *pathsBetween(UICollectionView *list, NSIndexPath 
 }
 
 static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLayout *layout) {
-    if (!SGRHomeGlassStyle() || !SGFlag(SGRKeyHomeTopPicks, NO)) return nil;
+    if (!SGRHomeGlassStyle() || !topPicks()) return nil;
     UICollectionView *list = layout.collectionView;
     if (!list || !sg_shortcutsPath || !sg_topPath || [sg_shortcutsPath compare:sg_topPath] != NSOrderedAscending) return nil;
     if (sg_pageLayout != layout) return nil;
@@ -247,7 +261,7 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
 
 %hook UICollectionViewCompositionalLayout
 - (NSArray<UICollectionViewLayoutAttributes *> *)layoutAttributesForElementsInRect:(CGRect)rect {
-    if (sg_reordering || !SGFlag(SGRKeyHomeTopPicks, NO) || sg_pageLayout != (UICollectionViewLayout *)self) return %orig;
+    if (sg_reordering || !topPicks() || sg_pageLayout != (UICollectionViewLayout *)self) return %orig;
     NSDictionary *frames = swappedFrames((UICollectionViewLayout *)self);
     if (!frames) return %orig;
 
@@ -289,7 +303,7 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
 
 - (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
     UICollectionViewLayoutAttributes *a = %orig;
-    if (sg_reordering || !SGFlag(SGRKeyHomeTopPicks, NO) || sg_pageLayout != (UICollectionViewLayout *)self || !a) return a;
+    if (sg_reordering || !topPicks() || sg_pageLayout != (UICollectionViewLayout *)self || !a) return a;
     NSValue *moved = swappedFrames((UICollectionViewLayout *)self)[path];
     if (!moved) return a;
     a = [a copy];
@@ -399,7 +413,7 @@ static CGFloat shelfFit(UIView *cell, CGFloat spotify) {
     UICollectionViewLayout *rootLayout = [root isKindOfClass:UICollectionView.class] ? ((UICollectionView *)root).collectionViewLayout : nil;
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     // A shelf whose cards were cut can become the top one: it stayed small when the feed came again above it (2026-12-10).
-    BOOL top = SGFlag(SGRKeyHomeTopPicks, NO) && index <= sg_topIndex;
+    BOOL top = topPicks() && index <= sg_topIndex;
     if (shelf && [root isKindOfClass:shelf] && (objc_getAssociatedObject(rootLayout, &kSidewaysKey)
         || (!top && objc_getAssociatedObject(rootLayout, &kShortKey) && !objc_getAssociatedObject(rootLayout, &kLargeKey)))) {
         CGFloat h = ceil(rootLayout.collectionViewContentSize.height);
@@ -426,7 +440,7 @@ static CGFloat shelfFit(UIView *cell, CGFloat spotify) {
         sg_topPath = attributes.indexPath;
         [sg_pageLayout invalidateLayout];
     }
-    BOOL large = (SGFlag(SGRKeyHomeTopPicks, NO) && index == sg_topIndex) || SGRLayoutShapeNow() == SGRShapeWide;
+    BOOL large = (topPicks() && index == sg_topIndex) || SGRLayoutShapeNow() == SGRShapeWide;
     BOOL was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
     // The shelf's height as Spotify sizes it, from a measuring before it was large.
     if (!was) objc_setAssociatedObject(layout, &kNaturalKey, @(result.size.height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -435,6 +449,8 @@ static CGFloat shelfFit(UIView *cell, CGFloat spotify) {
         // The cut and the full height were the other size's cards': kept, they cut the large ones to the small height.
         objc_setAssociatedObject(layout, &kShortKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(layout, &kFullKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // The shelf may have been this size before, for another section: its cell is asked to measure again all the same.
+        objc_setAssociatedObject(layout, &kAskedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [layout invalidateLayout];
         static dispatch_once_t once;
         dispatch_once(&once, ^{
@@ -451,6 +467,11 @@ static CGFloat shelfFit(UIView *cell, CGFloat spotify) {
         objc_setAssociatedObject(layout, &kNaturalKey, natural, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSNumber *card = objc_getAssociatedObject(layout, &kWidthKey);
+    // A shelf used again for the top has not made its large cards yet, so the width was not known and the cell kept the
+    // small height, its cards over Recents (2026-12-18, scrolled down and back up): the last large shelf's card, then.
+    static NSNumber *lastCard;
+    if (card) lastCard = card;
+    else if (large) card = lastCard;
     // Never shorter than what the shelf lays out: Spotify's height can be taken before its tallest card sized
     // itself (a title on 4 lines), and the shelf then scrolls inside its cell. The shelf's height comes from its
     // cards, not from the cell, so taking it does not feed back.
@@ -880,6 +901,12 @@ static NSString *headingOf(UIView *shelf) {
     return found;
 }
 
+NSString *SGRHomeShelfHeading(UIView *cell) {
+    __block UIView *shelf = nil;
+    SGForEachView(cell, ^(UIView *v) { if (!shelf && [v isKindOfClass:UICollectionView.class]) shelf = v; });
+    return shelf ? headingOf(shelf) : nil;
+}
+
 static void markSideways(UICollectionView *shelf) {
     NSArray *names = SGRHomeSidewaysShelves();
     if (!names) return;
@@ -890,8 +917,14 @@ static void markSideways(UICollectionView *shelf) {
     NSString *heading = headingOf(shelf);
     if (!heading) return;
     BOOL want = [names containsObject:heading.lowercaseString] || [names containsObject:@"all"];
-    BOOL was = objc_getAssociatedObject(layout, &kSidewaysKey) != nil;
-    if (want == was) return;
+    BOOL was = objc_getAssociatedObject(layout, &kSidewaysKey) != nil, sized = NO;
+    if (SGRLucidTheme()) {
+        CGSize size = SGRLucidShelfCardSize(shelf, heading), had = [objc_getAssociatedObject(layout, &kLucidKey) CGSizeValue];
+        sized = !CGSizeEqualToSize(size, had);
+        if (sized) objc_setAssociatedObject(layout, &kLucidKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRLucidHomeShelf(shelf, heading);
+    }
+    if (want == was && !sized) return;
     objc_setAssociatedObject(layout, &kSidewaysKey, want ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLog(@"redesign home: the \"%@\" shelf %@", heading, want ? @"drawn sideways" : @"back as Spotify's");
     [layout invalidateLayout];
@@ -917,6 +950,7 @@ BOOL SGRHomeShelfIsSideways(UIView *view) {
 - (void)layoutSubviews {
     %orig;
     if (SGRHomeSidewaysShelves()) markSideways((UICollectionView *)self);
+    if (SGRLucidTheme()) SGRLucidHomePage((UICollectionView *)self);
     if (SGRHomeGlassStyle() || objc_getAssociatedObject(((UICollectionView *)self).collectionViewLayout, &kLargeKey))
         followAlbum((UICollectionView *)self);
 }

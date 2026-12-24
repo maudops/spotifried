@@ -16,6 +16,7 @@
 #import "Shared/LocalFiles/LocalSongs.h"
 #import "Shared/Scrobble/Scrobble.h"
 #import "Shared/Trash/Trash.h"
+#import "Shared/Jam/Jam.h"
 #import "App/About/About.h"
 #import "Pages.h"
 #import "Core/SGThemeOptions.h"
@@ -60,8 +61,12 @@ static UIViewController *featuresPage(void) {
         NSInteger on = SGScrobbleServiceOn(SGScrobbleLastFM) + SGScrobbleServiceOn(SGScrobbleListenBrainz);
         return on ? [NSString stringWithFormat:@"%ld on", (long)on] : @"Off";
     };
+    SGModRow *jam = pageRow(@"Web Jam", @"The same song at the same moment", @"person.2.wave.2", ^UIViewController *{ return SGJamPage(); });
+    jam.visible = ^BOOL { return SGJamHasServer(); };
+    jam.value = ^NSString *{ return SGJamCurrentPhase() == SGJamOff ? nil : @"On"; };
     return [[SGModPage alloc] initWithTitle:@"More features" intro:nil sections:@[
         SGSection(@"Skip for me", @[tiled(0xFF3B30, blocked), tiled(0x8E8E93, trashRow())]),
+        SGSection(@"With friends", @[tiled(0x34A853, jam)]),   // not in a build without a relay
         SGSection(@"Your music", @[
             tiled(0xFF9500, songs), tiled(0xD51007, scrobbling),
             tiled(0x30B0C7, pageRow(@"Listening stats", @"What you play, counted on this iPhone", @"chart.bar", ^UIViewController *{ return SGListeningStatsPage(); })),
@@ -142,6 +147,24 @@ static SGModPage *modSettingsPage(void) {
     UIImageView *_icon;
     UILabel *_title;
     UIImageView *_chevron;
+    SGModPage *_ready;   // made while the drawer stands open, so the tap has nothing to build
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) _ready = nil;
+    if (!self.window || !self.drawer || _ready) return;
+    __weak SGModSettingsRow *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{   // once it has come out
+        SGModSettingsRow *row = weakSelf;
+        if (!row.window || row->_ready) return;
+        CFTimeInterval began = CACurrentMediaTime();
+        SGModPage *page = modSettingsPage();
+        page.view.frame = row.window.bounds;
+        [page.view layoutIfNeeded];
+        row->_ready = page;
+        SGTrace(@"drawer", @"settings made ahead in %.1f ms", (CACurrentMediaTime() - began) * 1000);
+    });
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -187,9 +210,25 @@ static UINavigationController *navigationIn(UIViewController *page) {
     }
     UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
     if (presenting) {
-        [presenting dismissViewControllerAnimated:YES completion:^{
-            SGShowPage(navigationIn(presenting).topViewController ?: presenting, modSettingsPage());
+        // Under the drawer before it goes: the drawer pushed the page aside, so closing brings the settings in with it, one
+        // movement. Shown once it was gone, they came in from the other side half a second later.
+        UINavigationController *nav = navigationIn(presenting);
+        CFTimeInterval began = CACurrentMediaTime();
+        SGModPage *page = _ready ?: modSettingsPage();
+        BOOL was = _ready != nil;
+        _ready = nil;
+        if (!nav || !SGPagesConform()) {
+            [presenting dismissViewControllerAnimated:YES completion:^{ SGShowPage(nav.topViewController ?: presenting, page); }];
+            return;
+        }
+        __block CFTimeInterval pushed = began;
+        [UIView performWithoutAnimation:^{
+            [nav pushViewController:page animated:NO];
+            pushed = CACurrentMediaTime();
+            [nav.view layoutIfNeeded];
         }];
+        SGTrace(@"drawer", @"settings under the drawer in %.1f ms (the push %.1f), made ahead %d", (CACurrentMediaTime() - began) * 1000, (pushed - began) * 1000, was);
+        [presenting dismissViewControllerAnimated:YES completion:nil];
         return;
     }
     SGShowPage(owner, modSettingsPage());
@@ -218,7 +257,7 @@ static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
     CGFloat gap = !row.drawer && SGRedesignedUI() ? 12 : 0;
     if (gap) {
         frame = CGRectMake(0, bottom + gap, frame.size.width, kRowHeight);
-        SGRStyleGroupedRow(row.layer, YES, YES, 0);
+        if (![SGThemeNow() isEqualToString:@"Lucid"]) SGRStyleGroupedRow(row.layer, YES, YES, 0);   // its rows have no cards
     }
     row.frame = frame;
 
@@ -333,7 +372,16 @@ static void dropRows(UICollectionView *list) {
 }
 
 static BOOL isDrawerList(UIView *view) {
-    return [view isKindOfClass:UICollectionView.class] && [NSStringFromClass(view.class) containsString:@"SideDrawerListCollectionView"];
+    // asked by every list in the app on every layout: the name is read once a class
+    static CFMutableDictionaryRef known;
+    Class cls = object_getClass(view);
+    const void *said = NULL;
+    if (!known) known = CFDictionaryCreateMutable(NULL, 0, NULL, NULL);
+    if (!CFDictionaryGetValueIfPresent(known, (__bridge const void *)cls, &said)) {
+        said = [view isKindOfClass:UICollectionView.class] && [NSStringFromClass(cls) containsString:@"SideDrawerListCollectionView"] ? kCFBooleanTrue : kCFBooleanFalse;
+        CFDictionarySetValue(known, (__bridge const void *)cls, said);
+    }
+    return said == kCFBooleanTrue;
 }
 
 // Keep the drawer's plan row out and the Spotifried settings row current as Spotify rebuilds its view.

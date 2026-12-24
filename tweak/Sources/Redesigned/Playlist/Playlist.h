@@ -17,3 +17,5 @@ UIView *SGRPlaylistPageOf(UIView *view);
 UIColor *SGRPlaylistFieldColor(UIView *view);
 // The cover of the page `view` is on, for its field to take its colour from. The same image again is a no-op.
 void SGRPlaylistSetArtwork(UIView *view, UIImage *image);
+
+UIView *SGRPlaylistShowTapped(UIView *curtain, UIImage *cover);   // the tapped cover where the page's will be, while it loads

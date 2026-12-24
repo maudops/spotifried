@@ -55,6 +55,7 @@ UIControl *SGRSystemMenuFront(UIView *button);
 BOOL SGRSystemMenuHas(UIViewController *controller);
 UIViewController *SGRMenuSheetIn(UIViewController *presented);
 UITableView *SGRMenuTableIn(UIView *root);
+UIImage *SGRMenuGlyphIn(UIView *root, NSString *title);
 NSArray<UILabel *> *SGRMenuLabelsIn(UIView *root);
 BOOL SGRMenuRowEnabled(UITableView *table, NSIndexPath *path, UITableViewCell *cell, UILabel *title);
 void SGRMenuSelectRow(UITableView *table, NSIndexPath *path);

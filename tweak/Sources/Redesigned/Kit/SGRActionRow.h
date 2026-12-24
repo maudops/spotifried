@@ -8,6 +8,8 @@
 @property (nonatomic, copy) UIColor *contentColor;
 - (void)feedFrom:(UIView *)source;
 - (CGFloat)sgr_width;
+@property (nonatomic) BOOL round;   // Lucid's: a ring with the glyph alone
+@property (nonatomic) BOOL bare;    // of a round one: the sign alone, larger
 @end
 
 @interface SGRMirrorButton : UIControl
@@ -23,6 +25,7 @@
 @property (nonatomic, copy) NSString *termGlyph;
 @property (nonatomic) CGRect termKey;
 - (void)feedFrom:(UIView *)source;
+@property (nonatomic) BOOL plain;   // the glyph with no glass behind it
 @end
 
 SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source);

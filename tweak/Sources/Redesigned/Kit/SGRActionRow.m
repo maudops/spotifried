@@ -1,3 +1,4 @@
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/Style/SGStyle.h"
@@ -110,6 +111,17 @@ static NSString *wordIn(UIView *button) {
     CGRect bounds = self.bounds;
     if (SGRTermTheme()) {
         [self sgr_termFace];
+        return;
+    }
+    if (self.round) {
+        self.backgroundColor = self.fillColor;
+        self.layer.cornerRadius = bounds.size.height / 2;
+        self.layer.borderWidth = self.fillColor || self.bare ? 0 : 1.2;
+        self.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.55].CGColor;
+        _title.hidden = YES;
+        _glyph.contentMode = UIViewContentModeScaleAspectFit;
+        CGFloat in = self.bare ? -0.04 : 0.14;
+        _glyph.frame = CGRectInset(bounds, bounds.size.width * in, bounds.size.height * in);
         return;
     }
     if (self.fillColor) {
@@ -270,7 +282,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         ((UIView *)objc_getAssociatedObject(self, &kMirrorGlassKey)).hidden = YES;
         return;
     }
-    SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize);
+    if (!self.plain) SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize);
     _glyph.frame = CGRectMake(round((bounds.size.width - kMirrorGlyph) / 2), round((bounds.size.height - kMirrorGlyph) / 2),
                               kMirrorGlyph, kMirrorGlyph);
     _download.frame = _glyph.frame;
@@ -496,6 +508,7 @@ SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source) {
         button = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
         button.fallbackGlyph = [UIImage systemImageNamed:@"ellipsis"];
         button.glyphColor = SGRPrimary();
+        button.plain = SGRLucidTheme();
         button.termGlyph = SGRTermMore;
         button.termKey = CGRectMake(12, 3, 36, 36);   // 12 pt from the screen's edge, where the top bar has its keys
         // Held by the button, which is held by the page, so the recorder lives exactly as long as both.

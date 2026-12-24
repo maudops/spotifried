@@ -10,3 +10,5 @@ void SGRegisterPages(void);
 void SGShowPage(UIViewController *owner, UIViewController *page);
 // Mod Settings, pushed onto the selected tab's stack; `source` is any view on the tab bar.
 void SGOpenModSettings(UIView *source);
+// Spotify's stacks take the mod's pages: without it one pushed there crashes.
+BOOL SGPagesConform(void);

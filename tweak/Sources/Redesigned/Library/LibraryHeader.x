@@ -6,6 +6,9 @@
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Redesigned/Pod/Pod.h"
 #import "Library.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
+#import "Redesigned/Lucid/LucidTabs.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
@@ -44,7 +47,7 @@ static NSMutableArray<UIView *> *controlsIn(UIView *header, NSArray<NSString *> 
 }
 
 static CGFloat placeTrailing(UIView *header, NSArray<UIView *> *controls) {
-    CGFloat right = header.bounds.size.width - kRowInset;
+    CGFloat right = header.bounds.size.width - (SGRLucidTheme() ? SGRLucidPageIn - 12 : kRowInset);
     for (UIView *control in controls.reverseObjectEnumerator) {
         CGFloat width = control.bounds.size.width;
         // The centre is where Auto Layout put the control, whatever transform is on it; its frame is not.
@@ -109,12 +112,13 @@ static void layoutTitle(UIView *header, UIView *spotifyTitle, CGFloat leading, C
     UILabel *title = titleIn(header);
     NSString *text = textIn(spotifyTitle);
     // "Library", as the Music app has it, where the language's name for the page has words to drop.
-    if (SGRAppleTheme()) text = [text componentsSeparatedByString:@" "].lastObject.localizedCapitalizedString;
+    if (SGRAppleTheme() || SGRLucidTheme()) text = [text componentsSeparatedByString:@" "].lastObject.localizedCapitalizedString;
     if (text.length && ![title.text isEqualToString:SGStyleLaunchTransform(@"PageTitle", text)]) {
         title.text = SGStyleLaunchTransform(@"PageTitle", text);
         title.accessibilityLabel = text;
     }
     UIFont *font = SGStyleLaunchFont(@"PageTitle", SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge));
+    if (SGRLucidTheme()) font = SGRLucidTitleFont(25);
     if (![title.font isEqual:font]) title.font = font;
     if (!title.accessibilityIdentifier) title.accessibilityIdentifier = @"SGR.PageTitle";
 
@@ -151,9 +155,21 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
         if (plus) [trailing removeObject:plus];
         if (recents) [trailing removeObject:recents];
     }
+    if (SGRLucidTheme()) {   // the picture is Home's; the page keeps its own keys
+        UIView *picture = SGRFindByIdentifier(header, @"Components.UI.SideDrawerButton", &kFaceKey);
+        vanish(picture);
+        picture.transform = CGAffineTransformMakeTranslation(-400, 0);   // Spotify gives its alpha back
+        face = nil;
+    }
     if (face) [trailing addObject:face];
     CGFloat trailingEdge = trailing.count ? placeTrailing(header, trailing) : header.bounds.size.width - kRowInset;
     CGRect rowFrame = SGFrameIn(trailing.firstObject ?: spotifyTitle, header);
+    if (SGRLucidTheme() && trailing.count) {
+        SGRLucidLibraryKeys(header, trailingEdge, CGRectGetMidY(rowFrame));
+        layoutTitle(header, spotifyTitle, SGRLucidPageIn, trailingEdge - 44, CGRectGetMidY(rowFrame));
+        for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
+        return trailing;
+    }
     CGFloat leading = face ? SGRSideMargin : MAX(SGRSideMargin, CGRectGetMinX(SGFrameIn(spotifyTitle, header)));
     layoutTitle(header, spotifyTitle, leading, trailingEdge, CGRectGetMidY(rowFrame));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);

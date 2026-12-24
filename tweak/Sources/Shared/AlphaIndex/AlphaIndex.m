@@ -16,7 +16,7 @@
 #import "AlphaIndex.h"
 
 static const CGFloat kBarWidth = 22, kBarSide = 3, kPad = 8, kLetterStep = 14, kMinRows = 6, kLongList = 1.5;
-static const CGFloat kBubble = 62;
+static const CGFloat kBubble = 62, kMenuHalf = 15;   // half a ⋯ with room beside it
 static const NSTimeInterval kIdle = 1.8;
 static const NSTimeInterval kRecheck = 0.6;
 static const NSUInteger kMostSteps = 400;
@@ -111,6 +111,7 @@ static UIVisualEffectView *glassView(UIColor *tint) {
 @property (nonatomic, weak) UICollectionView *list;
 - (void)refresh;
 - (void)noteCell:(UICollectionViewCell *)cell;
+- (void)clearMenuIn:(UICollectionViewCell *)cell;
 @end
 
 @implementation SGAlphaIndexBar {
@@ -201,10 +202,22 @@ static UIVisualEffectView *glassView(UIColor *tint) {
     if (_active >= 0) [self placeLens:_active];
 }
 
-// Takes touches only on the strip itself, a little wider than it is drawn so a thumb finds it.
+// A row's ⋯ stands where the strip is: moved clear of it while the strip shows, or a tap on one jumped to a letter.
+- (void)clearMenuIn:(UICollectionViewCell *)cell {
+    __block UIView *menu = nil;
+    SGForEachView(cell.contentView, ^(UIView *v) {
+        if (!menu && [v.accessibilityIdentifier hasPrefix:@"Components.UI.ContextMenuButton"]) menu = v;
+    });
+    if (!menu) return;
+    CGFloat end = menu.center.x + kMenuHalf, strip = [menu.superview convertPoint:CGPointZero fromView:self].x;
+    CGFloat shift = self.hidden || end <= strip ? 0 : round(strip - end);
+    if (menu.transform.tx != shift) menu.transform = CGAffineTransformMakeTranslation(shift, 0);
+}
+
+// Takes touches only on the strip itself, and out to the screen's edge so a thumb finds it; nothing on the rows' side.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || self.alpha < 0.01) return nil;
-    return CGRectContainsPoint(CGRectInset(self.bounds, -10, 0), point) ? self : nil;
+    return CGRectContainsPoint(CGRectMake(0, 0, self.bounds.size.width + 10, self.bounds.size.height), point) ? self : nil;
 }
 
 - (void)refresh {
@@ -576,6 +589,7 @@ static BOOL attach(UICollectionView *list) {
     objc_setAssociatedObject(list, &kBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for (UICollectionViewCell *cell in list.visibleCells) [bar noteCell:cell];
     [bar refresh];
+    for (UICollectionViewCell *cell in list.visibleCells) [bar clearMenuIn:cell];
     SGLog(@"alpha index: bar added to a list of %@ at %@", NSStringFromCGSize(list.contentSize), NSStringFromCGRect(list.frame));
     return YES;
 }
@@ -611,6 +625,7 @@ void SGAlphaIndexNoteRow(UIView *row) {
     if (bar) {
         [bar noteCell:cell];
         [bar refresh];
+        [bar clearMenuIn:cell];
         return;
     }
     // A list not yet known to be rows is looked at again a moment later, not on every cell's pass.

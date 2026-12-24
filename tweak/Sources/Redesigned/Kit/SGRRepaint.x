@@ -9,12 +9,14 @@ __weak UIView *sgr_playlistRoot = nil;
 __weak UIView *sgr_albumRoot = nil;
 __weak UIView *sgr_artistRoot = nil;
 
+static Class sg_progress;
+
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
     if (color && (sgr_nowPlayingRoot || sgr_lyricsPageRoot || sgr_playlistRoot || sgr_albumRoot || sgr_artistRoot)) {
         UIView *view = (UIView *)self.delegate;
         if ([view isKindOfClass:UIView.class] && view.layer == self && !SGKeepsColor(view)
-            && ![NSStringFromClass(view.superview.class) isEqualToString:@"SGRMiniProgressView"]) {   // the mod's own fill
+            && view.superview.class != sg_progress) {   // the mod's own fill
             if (SGIsInside(view, sgr_nowPlayingRoot)) {
                 if (SGLooksLikeCard(view, color) && sgr_nowPlayingCard != view) {
                     sgr_nowPlayingCard = view;
@@ -35,5 +37,6 @@ __weak UIView *sgr_artistRoot = nil;
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sg_progress = NSClassFromString(@"SGRMiniProgressView");
     %init;
 }

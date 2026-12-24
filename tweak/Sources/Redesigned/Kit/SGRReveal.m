@@ -6,13 +6,14 @@ const NSTimeInterval SGRRevealCap = 1.2;
 // A curtain whose page has not said what it waits for by then is not one the redesign lays out.
 static const NSTimeInterval kClaim = 0.25;
 // The curtain fading off the page, which is whole under it by then.
-static const NSTimeInterval kFade = 0.25;
+static const NSTimeInterval kFade = 0.18;
 // Above every layer Spotify puts on the page.
 static const CGFloat kCurtainZ = 10000;
 
 static char kRevealKey;
 
 UIView *(*SGRRevealBackdrop)(void) = NULL;
+UIImage *(*SGRRevealTapped)(void) = NULL;
 
 @interface SGRRevealState : NSObject
 @property (nonatomic, weak) UIView *curtain;
@@ -98,6 +99,11 @@ static void lift(UIView *page, SGRRevealState *state, NSString *why) {
 static void liftIfComplete(UIView *page, SGRRevealState *state) {
     if (state.lifted || !state.curtain || !state.awaited) return;
     if ((state.arrived & state.awaited) == state.awaited) lift(page, state, @"everything in");
+}
+
+UIView *SGRRevealCurtain(UIView *page) {
+    SGRRevealState *state = stateOf(page, NO);
+    return state.lifted ? nil : state.curtain;
 }
 
 void SGRRevealHold(UIView *page, SGRRevealPart parts) {

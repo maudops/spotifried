@@ -1,6 +1,6 @@
 // Apple Music's player (Kit/SGRApple.h): a small handle at the top in place of the close button and the "Playing from"
-// line, and a star and ⋯ as small round buttons beside the title. Shuffle and repeat leave the row of controls for the
-// ⋯ menu (PlayerMenu.x), as that row is previous, play and next in the Music app.
+// line, a star and ⋯ bare beside the title, and shuffle and the sleep timer at the ends of the row of controls (the owner's
+// screenshots, 2026-12-19: shuffle red with a dot under it while on). Repeat is in the queue (PlayerQueue.h) and the ⋯ menu.
 //
 // Nothing is taken out of Spotify's stacks: the star is drawn in its add button, which keeps its touch, and the ⋯ fires
 // Spotify's own, gone from sight in the header. Tree of 2026-12-10: the header's row {12, 0, 366, 48} in a 48pt unit, the
@@ -8,9 +8,14 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRApple.h"
+#import "Redesigned/Kit/SGRMusicIcons.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SleepTimer.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Player.h"
+#import "PlayerQueue.h"
 
-static const CGFloat kRound = 32, kBetween = 12;
+static const CGFloat kRound = 32, kBetween = 17;
 static char kHandleKey, kMoreKey, kTheirMoreKey, kCloseKey, kTitleKey, kAddKey, kShuffleKey, kRepeatKey, kBanKey;
 const char SGRAppleStarKey;
 static __weak UIView *sg_theirMore, *sg_titleHost;
@@ -63,8 +68,6 @@ void SGRPlayerAppleHeader(UIView *host) {
 
 static UIView *plateIn(UIView *button) {
     UIView *plate = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kRound, kRound)];
-    plate.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
-    plate.layer.cornerRadius = kRound / 2;
     plate.userInteractionEnabled = NO;
     [button insertSubview:plate atIndex:0];
     return plate;
@@ -92,8 +95,7 @@ static void titleRow(UIView *host) {
     SGRPlayerVanish(SGRFindByIdentifier(host, @"feedback_headunit_right_ban_button_accessibility_identifier", &kBanKey).superview);
     SGRGlyphButton *more = objc_getAssociatedObject(host, &kMoreKey);
     if (!more) {
-        more = [SGRGlyphButton buttonWithSymbol:@"ellipsis" pointSize:14 title:sg_theirMore.accessibilityLabel ?: @"More"];
-        plateIn(more);
+        more = [SGRGlyphButton buttonWithSymbol:@"ellipsis" pointSize:20 title:sg_theirMore.accessibilityLabel ?: @"More"];
         __weak SGRGlyphButton *weakMore = more;
         more.onTap = ^{
             SGRPlayerMenuComesFrom(weakMore);
@@ -104,11 +106,11 @@ static void titleRow(UIView *host) {
     }
     if (more.superview != host) [host addSubview:more];
     CGFloat right = host.bounds.size.width - 24, middle = CGRectGetMidY(host.bounds);
-    more.frame = CGRectMake(right - kRound, round(middle - kRound / 2), kRound, kRound);
+    more.frame = CGRectMake(right - kRound + 6, round(middle - kRound / 2), kRound, kRound);
     UIView *holder = [add isKindOfClass:UIButton.class] ? arranged(add) : nil;
     if (!holder) return;
-    if (!objc_getAssociatedObject(add, &SGRAppleStarKey)) {
-        SGRGlyphView *glyph = [[SGRGlyphView alloc] initWithSymbol:@"star" pointSize:14 weight:UIImageSymbolWeightSemibold];
+    if (SGRMusicIcons() && !objc_getAssociatedObject(add, &SGRAppleStarKey)) {
+        SGRGlyphView *glyph = [[SGRGlyphView alloc] initWithSymbol:@"star" pointSize:22 weight:UIImageSymbolWeightMedium];
         glyph.contentMode = UIViewContentModeCenter;
         glyph.frame = CGRectMake(0, 0, kRound, kRound);
         [plateIn(add) addSubview:glyph];
@@ -143,6 +145,80 @@ static void drop(UIView *host, NSString *identifier, const void *key) {
     button.superview.userInteractionEnabled = NO;
 }
 
+// Shuffle's glyph with its dot, and the sleep timer's, each at an end of the row where Spotify's shuffle and repeat stood.
+static __weak SGRGlyphButton *sg_shuffle;
+static __weak UIButton *sg_timer;
+static __weak UIView *sg_dot;
+static CFTimeInterval sg_shuffleAsked;   // until then shuffle shows what it was tapped to
+static BOOL sg_shuffleOn;
+
+static void showEnds(void) {
+    if (CACurrentMediaTime() > sg_shuffleAsked) sg_shuffleOn = SGPlayerState().options.shufflingContext;
+    SGRGlyphButton *shuffle = sg_shuffle;
+    shuffle.glyph.tintColor = sg_shuffleOn ? SGRAccent() : UIColor.whiteColor;
+    shuffle.accessibilityTraits = UIAccessibilityTraitButton | (sg_shuffleOn ? UIAccessibilityTraitSelected : 0);
+    sg_dot.backgroundColor = SGRAccent();
+    sg_dot.alpha = sg_shuffleOn ? 1 : 0;
+    shuffle.alpha = SGRPlayerQueueOpen() ? 0 : 1;   // the queue has its own
+    sg_timer.tintColor = SGSleepTimerCurrentMode() != SGSleepTimerOff ? SGRAccent() : UIColor.whiteColor;
+}
+
+static void ends(UIView *host) {
+    static char kShuffleGlyphKey, kTimerKey;
+    SGRGlyphButton *shuffle = objc_getAssociatedObject(host, &kShuffleGlyphKey);
+    UIButton *timer = objc_getAssociatedObject(host, &kTimerKey);
+    if (!shuffle) {
+        shuffle = [SGRGlyphButton buttonWithSymbol:@"shuffle" pointSize:20 title:@"Shuffle"];
+        UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(20, 35, 4, 4)];
+        dot.layer.cornerRadius = 2;
+        dot.userInteractionEnabled = NO;
+        [shuffle addSubview:dot];
+        sg_dot = dot;
+        shuffle.onTap = ^{
+            sg_shuffleOn = !sg_shuffleOn;
+            sg_shuffleAsked = CACurrentMediaTime() + 1.5;
+            [(id<SPTPlayer>)SGKaraokePlayer() setShufflingContext:sg_shuffleOn];
+            SGRAnimate(SGRMotionRespond, ^{ showEnds(); }, nil);
+        };
+        objc_setAssociatedObject(host, &kShuffleGlyphKey, shuffle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        timer = [UIButton buttonWithType:UIButtonTypeSystem];
+        [timer setImage:[UIImage systemImageNamed:@"stopwatch" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+        timer.accessibilityLabel = @"Sleep Timer";
+        timer.showsMenuAsPrimaryAction = YES;
+        timer.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // made as it is opened, so the minutes left are right
+        timer.menu = [UIMenu menuWithTitle:@"" children:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^give)(NSArray<UIMenuElement *> *)) {
+            UIMenu *menu = SGRSleepTimerMenu(^{ showEnds(); });
+            give(@[[UIMenu menuWithTitle:menu.title image:nil identifier:nil options:UIMenuOptionsDisplayInline children:menu.children]]);
+        }]]];
+        objc_setAssociatedObject(host, &kTimerKey, timer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sg_shuffle = shuffle;
+    sg_timer = timer;
+    CGFloat middle = CGRectGetMidY(host.bounds), width = host.bounds.size.width;
+    for (UIView *end in @[shuffle, timer]) {
+        if (end.superview != host) [host addSubview:end];
+        else [host bringSubviewToFront:end];
+        end.bounds = CGRectMake(0, 0, 44, 44);
+    }
+    shuffle.center = CGPointMake(36, middle);
+    timer.center = CGPointMake(width - 36, middle);
+    showEnds();
+}
+
+@interface SGRAppleEnds : NSObject <SGPlayerStateObserver>
+@end
+@implementation SGRAppleEnds
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    showEnds();
+}
+@end
+static SGRAppleEnds *sg_endsWatcher;
+
+void SGRPlayerAppleEndsChanged(void) {
+    SGRAnimate(SGRMotionFade, ^{ showEnds(); }, nil);
+}
+
 %hook _TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -152,6 +228,7 @@ static void drop(UIView *host, NSString *identifier, const void *key) {
     void (^both)(void) = ^{
         drop(weakHost, @"Components.UI.ShuffleButton", &kShuffleKey);
         drop(weakHost, @"Nowplaying-RepeatButton", &kRepeatKey);
+        if (weakHost) ends(weakHost);
     };
     both();
     dispatch_async(dispatch_get_main_queue(), both);   // the buttons may come into the row after the unit's pass
@@ -172,4 +249,6 @@ static void drop(UIView *host, NSString *identifier, const void *key) {
 %ctor {
     if (!SGRedesignedUI() || !SGRAppleTheme()) return;
     %init;
+    sg_endsWatcher = [SGRAppleEnds new];
+    SGAddPlayerStateObserver(sg_endsWatcher);
 }

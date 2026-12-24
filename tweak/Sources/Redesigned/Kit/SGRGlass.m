@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "SGRGlass.h"
 #import "SGRTokens.h"
 #import "Settings/SGPageStyle.h"
@@ -163,6 +164,7 @@ void SGRShowGlass(UIView *shape, BOOL shown) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     _shape.frame = self.bounds;
+    _shape.hidden = SGRLucidTheme();   // its bars are bare
     if (glassMode() != SGRGlassModeKey) SGShapeGlass(_shape, self.bounds.size.height / 2, YES);
     _label.frame = CGRectInset(self.bounds, 16, 0);
 }
@@ -195,7 +197,7 @@ void SGRGlassTitle(UIViewController *page) {
     if ([pill.label.text isEqualToString:title]) return;
     if (!pill) pill = [SGRTitlePill new];
     // in the theme's font from the start: the pill is as wide as its title (Terminal's was cut to "spotif…")
-    pill.label.font = SGStyleLaunchFont(@"Label", [SGTitleFont() fontWithSize:17]);
+    pill.label.font = SGRLucidTheme() ? SGRLucidFont(17, UIFontWeightSemibold) : SGStyleLaunchFont(@"Label", [SGTitleFont() fontWithSize:17]);
     pill.label.text = title;
     [pill invalidateIntrinsicContentSize];
     pill.bounds = (CGRect){CGPointZero, pill.intrinsicContentSize};

@@ -1,3 +1,4 @@
+#import "Core/SGSmooth.h"
 #import <CoreText/SFNTLayoutTypes.h>
 #import <math.h>
 #import "Core/SGCore.h"
@@ -166,6 +167,7 @@ void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(B
         if (completion) completion(YES);
         return;
     }
+    SGSmooth(motion == SGRMotionFade ? SGRCrossfade : 0.5, @"a spring of the kit's");
     UIViewAnimationOptions options = UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState;
     switch (motion) {
         case SGRMotionLayout:
@@ -196,6 +198,7 @@ void SGRAnimateLayout(UIView *host, void (^animations)(void), void (^completion)
         if (completion) completion(YES);
         return;
     }
+    SGSmooth(kLayoutDuration, @"a layout of the kit's");
     UIViewAnimationOptions options = UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
         | UIViewAnimationOptionLayoutSubviews;
     [UIView animateWithDuration:kLayoutDuration delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:options animations:move completion:completion];

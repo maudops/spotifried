@@ -18,10 +18,12 @@
 // the ones out of view hidden). Until the first picture has been read the field takes the color
 // Spotify already has for the player, from -[NPVBackgroundViewController
 // backgroundViewModel:didChangeColor:playerState:] (objc-methods.txt:57949).
+#import "Core/SGThemeOptions.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 
 // Past the plane's edges: above for the pull that dismisses the player, below for the bounce at the end
 // of the cards.
@@ -44,6 +46,14 @@ SGRArtworkField *SGRPlayerField(void) {
 }
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+    // Lucid draws its own light: only its cover can move, on unless switched off on its Customize page
+    if (SGRLucidTheme()) return SGThemeChoice(@"motion", 1) == 1 ? SGRPlayerBackgroundAnimated : SGRPlayerBackgroundStill;
+    NSDictionary *chosen = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyPlayerBackgroundChosen];
+    id mine = chosen[SGThemeNow() ?: @""];
+    if ([mine isKindOfClass:NSNumber.class] && [mine integerValue] >= SGRPlayerBackgroundStill && [mine integerValue] <= SGRPlayerBackgroundFill)
+        return (SGRPlayerBackgroundKind)[mine integerValue];
+    // Pod, Amp '97 and Terminal: their Customize page's Moving cover
+    if (SGThemeChoice(@"motion", 0) == 1) return SGRPlayerBackgroundAnimated;
     NSInteger kind = SGInt(SGRKeyPlayerBackground, SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
     return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundFill ? kind : SGRPlayerBackgroundColours;
 }
@@ -138,7 +148,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     SGRPlayerApplyBackgroundToField(field, background);
     field.motionHeld = fieldHeld();
     field.bleed = kBleed;
-    [field setLyricsBlurred:SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled() animated:NO];
+    [field setLyricsBlurred:(SGRPlayerLyricsOpen() || SGRPlayerQueueOpen()) && SGRPlayerMotionLyricsBlurEnabled() animated:NO];
     objc_setAssociatedObject(plane, &kFieldKey, field, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_field = field;
     [field setProvisionalColor:sg_spotifyColor];

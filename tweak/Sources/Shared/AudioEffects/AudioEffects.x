@@ -17,7 +17,7 @@ enum { kScratchFrames = 4096 };
 // The switches of the effects, in the order they are set when everything is.
 static NSArray<NSString *> *effectSwitches(void) {
     return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
-             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube];
+             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSPVocals, SGKeyDSPBalance];
 }
 
 #pragma mark - shared between the threads
@@ -206,7 +206,7 @@ static NSString *effectName(NSString *effect) {
     NSDictionary<NSString *, NSString *> *names = @{
         SGKeyDSPCompander: @"compander", SGKeyDSPBass: @"bass boost", SGKeyDSPEqualizer: @"equalizer", SGKeyDSPGraphicEq: @"graphic EQ",
         SGKeyDSPConvolver: @"convolver", SGKeyDSPDDC: @"DDC", SGKeyDSPLiveprog: @"Liveprog", SGKeyDSPReverb: @"reverb",
-        SGKeyDSPStereoWide: @"stereo widening", SGKeyDSPCrossfeed: @"crossfeed", SGKeyDSPTube: @"analog modelling",
+        SGKeyDSPStereoWide: @"stereo widening", SGKeyDSPVocals: @"sing along", SGKeyDSPBalance: @"balance", SGKeyDSPCrossfeed: @"crossfeed", SGKeyDSPTube: @"analog modelling",
     };
     return names[effect] ?: effect;
 }
@@ -338,6 +338,12 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         double amount = SGDSPNumber(SGKeyDSPReverbAmount);
         SGDSPEngineSetReverb(engine, on, (int)SGDSPNumber(SGKeyDSPReverbPreset), amount);
         what = [NSString stringWithFormat:@"reverb %@, %@ at %.0f%%", onOff(on), choice(SGDSPReverbPresetNames(), SGKeyDSPReverbPreset), amount];
+    } else if ([effect isEqualToString:SGKeyDSPVocals]) {
+        SGDSPEngineSetVocals(engine, on, SGDSPNumber(SGKeyDSPVocalsLevel));
+        what = [NSString stringWithFormat:@"sing along %@, %.0f%%", onOff(on), SGDSPNumber(SGKeyDSPVocalsLevel)];
+    } else if ([effect isEqualToString:SGKeyDSPBalance]) {
+        SGDSPEngineSetBalance(engine, on, SGDSPNumber(SGKeyDSPBalanceLevel));
+        what = [NSString stringWithFormat:@"balance %@, %.0f%%", onOff(on), SGDSPNumber(SGKeyDSPBalanceLevel)];
     } else if ([effect isEqualToString:SGKeyDSPStereoWide]) {
         double level = SGDSPNumber(SGKeyDSPStereoWideLevel);
         SGDSPEngineSetStereoWide(engine, on, level);

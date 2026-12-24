@@ -16,8 +16,8 @@ _Static_assert(kSGDSPEngineBlock == kSGDSPConvolverBlock && kSGDSPEngineBlock ==
 enum { kRing = 4 * kSGDSPEngineBlock };
 
 typedef enum {
-    SlotBass, SlotEqualizer, SlotGraphicEq, SlotDDC, SlotCompander, SlotTube, SlotLiveprog, SlotWide, SlotCrossfeed,
-    SlotConvolver, SlotReverb, SlotCount,
+    SlotVocals, SlotBass, SlotEqualizer, SlotGraphicEq, SlotDDC, SlotCompander, SlotTube, SlotLiveprog, SlotWide, SlotCrossfeed,
+    SlotConvolver, SlotReverb, SlotBalance, SlotCount,
 } Slot;
 
 static void runConvolver(void *state, float *left, float *right, uint32_t frames) {
@@ -32,6 +32,8 @@ static const struct {
     SGDSPRun run;
     SGDSPFree free;
 } kKinds[SlotCount] = {
+    [SlotVocals] = {SGDSPVocalsRun, free},
+    [SlotBalance] = {SGDSPBalanceRun, free},
     [SlotBass] = {SGDSPBassRun, free},
     [SlotEqualizer] = {SGDSPEqualizerRun, free},
     [SlotGraphicEq] = {runConvolver, freeConvolver},
@@ -409,6 +411,34 @@ void SGDSPEngineSetReverb(SGDSPEngine *engine, bool on, int preset, double amoun
         return;
     }
     install(engine, SlotReverb, SGDSPReverbCreate(engine->rate, preset, amount));
+}
+
+void SGDSPEngineSetVocals(SGDSPEngine *engine, bool on, double percent) {
+    if (!on) {
+        install(engine, SlotVocals, NULL);
+        return;
+    }
+    SGDSPVocals *vocals = running(engine, SlotVocals);
+    if (vocals) {
+        SGDSPVocalsSet(vocals, percent);
+        done(engine);
+        return;
+    }
+    install(engine, SlotVocals, SGDSPVocalsCreate(engine->rate, percent));
+}
+
+void SGDSPEngineSetBalance(SGDSPEngine *engine, bool on, double percent) {
+    if (!on) {
+        install(engine, SlotBalance, NULL);
+        return;
+    }
+    SGDSPBalance *balance = running(engine, SlotBalance);
+    if (balance) {
+        SGDSPBalanceSet(balance, percent);
+        done(engine);
+        return;
+    }
+    install(engine, SlotBalance, SGDSPBalanceCreate(percent));
 }
 
 void SGDSPEngineSetStereoWide(SGDSPEngine *engine, bool on, double levelPercent) {

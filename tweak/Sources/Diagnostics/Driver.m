@@ -39,6 +39,9 @@ void SGSetPlayerSpeed(double speed);
 
 static const NSTimeInterval kMainTimeout = 5;
 
+NSDictionary *SGLivePatch(NSString *jobFile);   // Live.m
+NSDictionary *SGProbe(NSDictionary<NSString *, NSString *> *p);   // Probe.m
+
 // A command that cannot go on throws, and SGDriverRun answers with the reason.
 static void fail(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2) __attribute__((noreturn));
 static void fail(NSString *format, ...) {
@@ -1021,13 +1024,28 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
             // The style engine's Reload theme row, waited for: the new status and the reload's problems.
             // Mod Settings' "Use <theme>", without its page: themes drawn in their own frame (Pod's iPod) take no taps
             // from here. SGUseTheme lives in App, above this layer, so it is found by name. Restart after it.
+            // A changed source file taken into the running app (Live.m); scripts/live.py writes the job.
+            @"live" : ^NSDictionary *(NSDictionary *p) {
+                return onMain(^id { return SGLivePatch(p[@"job"] ?: p[@"arg"]); });
+            },
+            @"probe" : ^NSDictionary *(NSDictionary *p) { return onMain(^id { return SGProbe(p); }); },
+            // FLEX's toolbar off the screen.
+            @"flex.hide" : ^NSDictionary *(NSDictionary *p) {
+                return onMain(^id {
+                    id manager = [objc_getClass("FLEXManager") valueForKey:@"sharedManager"];
+                    if ([manager respondsToSelector:NSSelectorFromString(@"hideExplorer")]) ((void (*)(id, SEL))objc_msgSend)(manager, NSSelectorFromString(@"hideExplorer"));
+                    return @{@"found" : @(manager != nil)};
+                });
+            },
             @"theme.use" : ^NSDictionary *(NSDictionary *p) {
                 NSString *name = p[@"name"] ?: p[@"arg"];
                 if (!name.length) fail(@"theme.use takes the theme's name");
                 void (*use)(NSString *) = (void (*)(NSString *))dlsym(RTLD_DEFAULT, "SGUseTheme");
                 if (!use) fail(@"SGUseTheme is not in this build");
-                use(name);
-                return @{@"asked" : name};
+                return onMain(^id {   // off main it stopped half way, the old theme gone and the new one not in (2026-12-19)
+                    use(name);
+                    return @{@"asked" : name};
+                });
             },
             // Pod's wheel (Redesigned/Pod/Pod.x), pressed through the face's own methods, found at runtime:
             // button=menu|prev|next|play|select|hold, or turn=n (the ring, n steps, minus goes up). Always returns the

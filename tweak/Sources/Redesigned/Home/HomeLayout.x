@@ -12,6 +12,8 @@
 #import "Redesigned/Kit/SGRDeck.h"
 #import "HomeDeck.h"
 #import "Home.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 static char kHeightKey, kGridKey, kPosterKey;
 
@@ -174,6 +176,8 @@ static void arrange(UICollectionView *grid) {
     NSInteger columns = SGRLayoutHomeColumns() ?: 2;
     CGFloat height = tileHeight();
     NSInteger rows = featureRows();
+    if (SGRLucidTheme()) SGRLucidShortcuts(grid);
+    else {
     if (rows > 0 && height <= 0) height = 56;
     SGRRegridFeatured(grid, columns, SGRLayoutGap(8), height, columns >= 2 ? rows : 0);
     for (UICollectionViewCell *tile in grid.visibleCells) {
@@ -181,6 +185,7 @@ static void arrange(UICollectionView *grid) {
         BOOL featured = rows > 0 && columns >= 2 && path && path.section == 0 && path.item == 0;
         SGStyleSetFeatured(tile, featured);
         poster(tile, featured);
+    }
     }
     height = 0;
     if (!SGRRegridded(grid, &height, NULL) || fabs(height - grid.bounds.size.height) < 0.5) return;
@@ -225,6 +230,6 @@ static void arrange(UICollectionView *grid) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    if (!SGRDeckTheme() && !SGRLayoutHomeColumns() && SGRLayoutDensityNow() == SGRDensityComfortable && themeTileHeight() <= 0 && featureRows() <= 0) return;
+    if (!SGRDeckTheme() && !SGRLucidTheme() && !SGRLayoutHomeColumns() && SGRLayoutDensityNow() == SGRDensityComfortable && themeTileHeight() <= 0 && featureRows() <= 0) return;
     %init;
 }

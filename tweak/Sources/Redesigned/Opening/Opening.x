@@ -9,6 +9,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRDeckDraw.h"
 #import "Redesigned/Kit/SGRTerm.h"
+#import "Redesigned/Lucid/LucidOpening.h"
 #import "Redesigned/Pod/Pod.h"
 
 typedef NS_ENUM(NSInteger, SGROpeningKind) { SGROpeningApple, SGROpeningAmp, SGROpeningTerminal, SGROpeningLucid, SGROpeningPod };
@@ -82,7 +83,7 @@ static void glass(CGRect r, CGFloat alpha) {
         case SGROpeningApple: [self apple]; break;
         case SGROpeningAmp: [self amp]; break;
         case SGROpeningTerminal: [self terminal]; break;
-        case SGROpeningLucid: [self lucid]; break;
+        case SGROpeningLucid: break;   // its own view (Lucid/LucidOpening.h)
         case SGROpeningPod: [self pod]; break;
     }
 }
@@ -179,23 +180,6 @@ static void glass(CGRect r, CGFloat alpha) {
 }
 
 // Pink, orange and violet bloom from the middle and drift apart; the name surfaces through them.
-- (void)lucid {
-    CGFloat t = self.t, W = self.bounds.size.width, H = self.bounds.size.height;
-    fill(self.bounds, rgb(0x14060F, 1));
-    struct { uint32_t colour; CGFloat delay, dx, dy; } blobs[3] = {{0xB4407A, 0, -50, -40}, {0xF08A3C, 0.2, 60, 75}, {0x5B3FD0, 0.4, -40, 110}};
-    for (int i = 0; i < 3; i++) {
-        CGFloat grow = phase(t, blobs[i].delay, blobs[i].delay + 2.6), drift = phase(t, blobs[i].delay, blobs[i].delay + 1.4);
-        glow(CGPointMake(W / 2 + blobs[i].dx * drift, H / 2 + blobs[i].dy * drift), W * mix(0, 1.2, grow), blobs[i].colour, mix(1, 0.7, grow));
-    }
-    CGFloat name = phase(t, 0.98, 1.82), line = phase(t, 1.23, 2.07);
-    UIFont *heavy = [UIFont fontWithName:@"AvenirNext-Heavy" size:56] ?: [UIFont systemFontOfSize:56 weight:UIFontWeightBlack];
-    UIFont *small = [UIFont fontWithName:@"AvenirNext-DemiBold" size:17] ?: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    if (name > 0) openingWrite(@"Lucid", CGPointMake(W / 2, H / 2 - 4 + 18 * (1 - name)), heavy, rgb(0xFFFFFF, name), -1);
-    NSInteger hour = [NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date];
-    NSString *greeting = hour < 5 ? @"good night" : hour < 12 ? @"good morning" : hour < 18 ? @"good afternoon" : @"good evening";
-    if (line > 0) openingWrite(greeting, CGPointMake(W / 2, H / 2 + 44 + 18 * (1 - line)), small, rgb(0xFFFFFF, 0.7 * line), 0);
-}
-
 // The player switches on: its little screen dark, a white flash, the name over a loading bar, then its menu slides in.
 - (void)pod {
     CGFloat t = self.t;
@@ -261,6 +245,12 @@ static SGROpeningPlayer *sg_player;
     return self;
 }
 
+// One that plays by itself: only its end is waited for.
+- (instancetype)initForSeconds:(CFTimeInterval)seconds {
+    if ((self = [super init])) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self end]; });
+    return self;
+}
+
 - (void)tick:(CADisplayLink *)link {
     // Pod's: its little screen, once Pod has placed it (it may not have when the scene first activates)
     if (_view.kind == SGROpeningPod && CGRectIsEmpty(_view.screen)) {
@@ -304,6 +294,20 @@ static void play(UIWindowScene *scene) {
     sg_window.backgroundColor = UIColor.clearColor;
     sg_window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIViewController *root = [UIViewController new];
+    if (kind.integerValue == SGROpeningLucid) {
+        SGRLucidOpeningView *lucid = [[SGRLucidOpeningView alloc] initWithFrame:scene.coordinateSpace.bounds];
+        root.view = lucid;
+        sg_window.rootViewController = root;
+        sg_window.hidden = NO;
+        CGFloat pace = 1;
+#if SG_DRIVER
+        pace = 0.25;   // as the others in a test build, for the screenshots to catch it
+#endif
+        lucid.layer.speed = pace;
+        sg_player = [[SGROpeningPlayer alloc] initForSeconds:[lucid play] / pace];
+        [lucid addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:sg_player action:@selector(end)]];
+        return;
+    }
     SGROpeningView *view = [[SGROpeningView alloc] initWithFrame:scene.coordinateSpace.bounds];
     view.kind = kind.integerValue;
     view.length = lengths[view.kind];

@@ -5,6 +5,8 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Artist.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A photo view narrower than this is a placeholder glyph, and a picture shorter than this one mid load.
@@ -135,6 +137,10 @@ static UIView *containerOf(UIView *header) {
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
     CGFloat fade = round(bounds.size.height * kDissolve);
     _dissolve.frame = CGRectMake(0, bounds.size.height - fade, bounds.size.width, fade);
+    if (SGRLucidTheme()) {
+        _dissolve.hidden = YES;
+        SGRLucidFade(self, fade);
+    }
     [CATransaction commit];
 }
 

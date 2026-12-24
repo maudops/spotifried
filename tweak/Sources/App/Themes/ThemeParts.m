@@ -46,7 +46,7 @@ SGTColours SGTColoursOf(SGTTheme *theme) {
             return (SGTColours){0x000000, 0x000000, 0x0A1F0F, SGTHex(screen[@"--phosphor"]), SGTHex(screen[@"--cursor"]), SGTHex(screen[@"--phosphor-dim"])};
         }
         case SGTLookApple: return (SGTColours){0x000000, 0x1C1C1E, 0x39393D, 0xFFFFFF, SGTHex(SGTAccent(theme)) ?: 0xFA2D48, 0x98989F};
-        case SGTLookLucid: return (SGTColours){0x14060F, 0x2A1A26, 0x3A2A36, 0xFFFFFF, 0xB4407A, 0xD0C4CC};
+        case SGTLookLucid: return (SGTColours){0x0B0D11, 0x1C1F25, 0x2C3038, 0xFFFFFF, 0xFFFFFF, 0xC2C6CE};
         case SGTLookSpotify: return (SGTColours){0x121212, 0x1F1F1F, 0x2A2A2A, 0xFFFFFF, SGTHex(SGTAccent(theme)), 0xB3B3B3};
         case SGTLookPod: if (SGPagesLight()) return (SGTColours){0xFFFFFF, 0xEEF1F4, 0xD9D9D9, 0x000000, SGTChoice(theme, @"look") == 1 ? 0xC8102E : 0x1A6FD1, 0x6B6B6B};
             return (SGTColours){0x1C1C1E, 0x2C2C2E, 0x3A3A3C, 0xFFFFFF, SGTChoice(theme, @"look") == 1 ? 0xC8102E : 0x1A6FD1, 0x98989F};

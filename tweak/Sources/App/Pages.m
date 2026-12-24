@@ -236,7 +236,7 @@ UIViewController *SGLyricsSettingsPage(void) {
         SGModRow *landscape = SGSwitchRow(@"Landscape lyrics", @"Show lyrics beside the player controls", SGRKeyLyricsLandscape);
         landscape.changed = ^(BOOL on) { SGRPlayerLyricsOrientationChanged(); };
         [sections addObject:SGSection(@"Display", @[landscape,
-            SGLyricsWordTimingRow(), SGLyricsRomanisedRow(), SGLyricsDelayRow(),
+            SGLyricsWordTimingRow(), SGLyricsRomanisedRow(), SGLyricsFuriganaRow(), SGLyricsDelayRow(),
             SGRLyricsTextSizesRow(), SGLyricsTranslationLanguageRow(), SGLyricsMeaningsRow(), SGLyricsMeaningMarkersRow(),
             SGSwitchRow(@"Auto-hide portrait controls", @"Bring them back with a tap after a few seconds", SGRKeyLyricsAutoHide),
             SGSwitchRow(@"Auto-hide landscape controls", @"Bring them back with a tap after a few seconds", SGRKeyLyricsLandscapeAutoHide),

@@ -55,6 +55,10 @@ struct sgm_engine {
     int rest_n, rest_cap;
     int **compound_element;     // [rule << 16 | selector] -> element index per compound, -1 for none/unknown
     long lookups, tests;
+    // Names worked out during the match that runs now (sgm_match): every selector with an ancestor part asks for the same
+    // few ancestors again, and the tree does not change under it.
+    struct { void *view; sgm_names names; } memo[64];
+    int memo_n, matching;
 };
 
 static int test_value(sgm_kind kind, const char *value, const char *cls, const char *ident) {
@@ -113,7 +117,20 @@ static cache_entry *lookup(sgm_engine *e, const char *cls, const char *ident) {
     return c;
 }
 
+static sgm_names names_afresh(sgm_engine *e, void *view);
+
 sgm_names sgm_names_of(sgm_engine *e, void *view) {
+    if (!e->matching) return names_afresh(e, view);
+    for (int i = 0; i < e->memo_n; i++) if (e->memo[i].view == view) return e->memo[i].names;
+    sgm_names names = names_afresh(e, view);
+    if (e->memo_n < 64) {
+        e->memo[e->memo_n].view = view;
+        e->memo[e->memo_n++].names = names;
+    }
+    return names;
+}
+
+static sgm_names names_afresh(sgm_engine *e, void *view) {
     const char *cls = e->views.cls(view);
     cache_entry *c = lookup(e, cls ? cls : "", e->views.ident(view));
     sgm_names names = c->plain;
@@ -288,6 +305,8 @@ static void try_refs(sgm_engine *e, const int *refs, int n, void *view, const sg
 }
 
 int sgm_match(sgm_engine *e, void *view, sgm_hit *out, int max) {
+    e->matching = 1;
+    e->memo_n = 0;
     sgm_names names = sgm_names_of(e, view);
     sgm_hit *hits = NULL;
     int nhits = 0, cap = 0;
@@ -300,6 +319,7 @@ int sgm_match(sgm_engine *e, void *view, sgm_hit *out, int max) {
         if (b) try_refs(e, b->items, b->n, view, &names, &hits, &nhits, &cap);
     }
     try_refs(e, e->rest, e->rest_n, view, &names, &hits, &nhits, &cap);
+    e->matching = 0;
     sort_sheet = e->sheet;
     if (nhits > 1) qsort(hits, nhits, sizeof(sgm_hit), by_cascade);
     for (int i = 0; i < nhits && i < max; i++) out[i] = hits[i];

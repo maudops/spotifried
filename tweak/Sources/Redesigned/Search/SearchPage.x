@@ -6,6 +6,8 @@
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Search.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
@@ -112,6 +114,7 @@ static void layoutHeader(UIStackView *row) {
         title.accessibilityLabel = text;
     }
     UIFont *font = SGStyleLaunchFont(@"PageTitle", SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge));
+    if (SGRLucidTheme()) font = SGRLucidTitleFont(25);
     if (![title.font isEqual:font]) title.font = font;
     if (!title.accessibilityIdentifier) title.accessibilityIdentifier = @"SGR.PageTitle";
 
@@ -165,6 +168,17 @@ static void appleBrowse(UIView *page, UICollectionView *list) {
     }
     layoutHeader(sg_row);
     if (SGRAppleTheme()) appleBrowse(view, sg_list);
+    if (SGRLucidTheme()) {
+        SGRLucidSearch(sg_list);
+        UIView *bar = findOutsideList(view, @"SearchHeaderFind.SearchBar");
+        titleIn(sg_row).hidden = YES;   // the field says it
+        if (bar) SGRLucidSearchBar(bar, sg_list);
+        static char kBarKey;
+        if (bar && !objc_getAssociatedObject(bar, &kBarKey)) {
+            objc_setAssociatedObject(bar, &kBarKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SGRObserveLayout(bar, ^(UIView *laidOut) { SGRLucidSearchBar(laidOut, sg_list); });
+        }
+    }
     SGRSearchCloseGap(sg_list);
 }
 

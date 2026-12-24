@@ -14,6 +14,7 @@
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Kit/SGRDeckDraw.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "MenuDeck.h"
 
 static const CGFloat kInset = 16, kAloneGap = 12;
@@ -55,6 +56,10 @@ static UIColor *themedTile(void) {
     static UIColor *tile;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        if (SGRLucidTheme()) {   // the icon and its words alone
+            tile = UIColor.clearColor;
+            return;
+        }
         NSNumber *rgb = SGStyleLaunchColor(@"SettingsList", @"background-color") ? SGStylePalette()[@"surface-raised"] : nil;
         if (rgb) {
             unsigned v = rgb.unsignedIntValue;
@@ -128,6 +133,17 @@ static BOOL deckRow(UICollectionViewCell *cell) {
     return YES;
 }
 
+static void lineUnder(UIView *plate, BOOL shown) {
+    CALayer *line = plate.layer.sublayers.firstObject;
+    if (!line) {
+        line = [CALayer layer];
+        line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+        [plate.layer addSublayer:line];
+    }
+    line.hidden = !shown;
+    line.frame = CGRectMake(56, plate.bounds.size.height - 0.5, MAX(0, plate.bounds.size.width - 56), 0.5);
+}
+
 static void dressRow(UICollectionViewCell *cell) {
     if (deckRow(cell)) return;
     SGRSettingsRow kind = kindOf(cell);
@@ -159,7 +175,8 @@ static void dressRow(UICollectionViewCell *cell) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(plate.frame, plateFrame)) plate.frame = plateFrame;
-    SGRStyleGroupedRow(plate.layer, first, last, 56);
+    if (SGRLucidTheme()) lineUnder(plate, !last);   // no card: rows in the page's light, a line between them
+    else SGRStyleGroupedRow(plate.layer, first, last, 56);
     [CATransaction commit];
     if (!CGRectEqualToRect(cell.contentView.frame, content)) cell.contentView.frame = content;
 }

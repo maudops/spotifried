@@ -21,6 +21,7 @@
 // ElementView > EncoreButton id=ShareButtonNowPlayingView 44x44, ElementView > Queue control
 // id=QueueButtonNowPlaying 47x32.
 #import <substrate.h>
+#import "Redesigned/Lyrics/LyricsHold.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
@@ -125,11 +126,81 @@ static CGFloat moveTo(UIView *arranged, UIView *view, CGPoint point, UIView *hos
     return from;
 }
 
+// Apple Music's glyph that is on: dark on a light round plate (the owner's screenshots, 2026-12-19: 38 pt).
+static const void *kLightKey = &kLightKey;
+static void lightUp(SGRGlyphButton *glyph, BOOL on) {
+    UIView *plate = objc_getAssociatedObject(glyph, kLightKey);
+    if (!plate) {
+        plate = [[UIView alloc] initWithFrame:CGRectMake(3, 3, 38, 38)];
+        plate.backgroundColor = [UIColor colorWithWhite:1 alpha:0.75];
+        plate.layer.cornerRadius = 19;
+        plate.userInteractionEnabled = NO;
+        plate.alpha = 0;
+        plate.transform = CGAffineTransformMakeScale(0.7, 0.7);
+        [glyph insertSubview:plate atIndex:0];
+        objc_setAssociatedObject(glyph, kLightKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    plate.alpha = on ? 1 : 0;
+    plate.transform = on ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.7, 0.7);
+    glyph.glyph.tintColor = on ? [UIColor colorWithWhite:0.12 alpha:1] : SGRSecondary();
+}
+
+#pragma mark - Apple Music's list and AirPlay
+
+static char kListGlyphKey, kAirGlyphKey;
+static __weak SGRGlyphButton *sg_listGlyph;
+
+static void listChanged(BOOL animated) {
+    SGRGlyphButton *glyph = sg_listGlyph;
+    BOOL open = SGRPlayerQueueOpen();
+    if (!glyph || glyph.selected == open) return;
+    glyph.selected = open;
+    if (animated && glyph.window && !SGRPlayerIsTransitioning()) SGRAnimate(SGRMotionFade, ^{ lightUp(glyph, open); }, nil);
+    else lightUp(glyph, open);
+}
+
+// The list in the place of Spotify's queue button, opening the queue in the player (PlayerQueue.h), and the AirPlay glyph
+// drawn over Connect's, which keeps its touch: in the accent while the song plays somewhere else, as Connect's own turns.
+static void appleRow(UIView *host, UIView *queue, UIView *connect, UIView *connectGlyph, CGFloat middleY, BOOL rtl) {
+    CGFloat width = host.bounds.size.width;
+    SGRGlyphButton *list = objc_getAssociatedObject(host, &kListGlyphKey);
+    if (!list) {
+        list = [SGRGlyphButton buttonWithSymbol:@"list.bullet" pointSize:kLyricsGlyphSize title:@"Queue"];
+        list.glyph.tintColor = SGRSecondary();
+        list.onTap = ^{ SGRPlayerToggleQueue(); };
+        list.accessibilityIdentifier = @"spotifried.player.queue";
+        objc_setAssociatedObject(host, &kListGlyphKey, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sg_listGlyph = list;
+    if (list.superview != host) [host addSubview:list];
+    list.bounds = CGRectMake(0, 0, 44, 44);
+    list.center = CGPointMake(round(width * (rtl ? kLeading : kTrailing)), middleY);
+    SGRPlayerVanish(queue);
+    listChanged(NO);
+    if (!connectGlyph) return;
+    SGRGlyphView *air = objc_getAssociatedObject(host, &kAirGlyphKey);
+    if (!air) {
+        air = [[SGRGlyphView alloc] initWithSymbol:@"airplayaudio" pointSize:kLyricsGlyphSize weight:UIImageSymbolWeightRegular];
+        air.contentMode = UIViewContentModeCenter;
+        air.userInteractionEnabled = NO;
+        objc_setAssociatedObject(host, &kAirGlyphKey, air, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (air.superview != host) [host addSubview:air];
+    air.bounds = CGRectMake(0, 0, 44, 44);
+    air.center = CGPointMake(round(width * kMiddle), middleY);
+    CGFloat hue, saturation, light, alpha;
+    BOOL away = [connectGlyph.tintColor getHue:&hue saturation:&saturation brightness:&light alpha:&alpha] && saturation > 0.3;
+    air.tintColor = away ? SGRAccent() : SGRSecondary();
+    if (connectGlyph.alpha != 0) connectGlyph.alpha = 0;
+}
+
 #pragma mark - lyrics
 
 void SGRPlayerLyricsChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
+    listChanged(YES);
+    if (SGRAppleTheme()) SGRPlayerAppleEndsChanged();
     SGRGlyphButton *glyph = sg_lyricsGlyph;
     if (!glyph) return;
     BOOL enabled = SGRPlayerLyricsAvailable() || SGRPlayerLyricsOpen(), open = SGRPlayerLyricsOpen();
@@ -143,9 +214,7 @@ void SGRPlayerLyricsChanged(void) {
         glyph.enabled = enabled;
         glyph.glyph.tintColor = open ? SGRPrimary() : SGRSecondary();
         if (SGRAppleTheme()) {   // on is dark on a light plate
-            glyph.layer.cornerRadius = 12;
-            glyph.backgroundColor = open ? [UIColor colorWithWhite:1 alpha:0.85] : nil;
-            if (open) glyph.glyph.tintColor = UIColor.blackColor;
+            lightUp(glyph, open);
         }
     };
     if (animated) SGRAnimate(SGRMotionFade, mark, nil);
@@ -158,6 +227,7 @@ static SGRGlyphButton *lyricsGlyphIn(UIView *host) {
         glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
         glyph.glyph.tintColor = SGRSecondary();
         glyph.onTap = ^{ SGRPlayerToggleLyrics(); };
+        SGRLyricsHoldOn(glyph);
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (glyph.superview != host) [host addSubview:glyph];
@@ -344,6 +414,7 @@ static void lowerRow(UIView *row) {
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
+    if (SGRAppleTheme()) appleRow(host, queue, connect, glyph, middleY, rtl);
     lowerRow(host);
     coverConnect(arrangedAround(connect, host), glyph);
 

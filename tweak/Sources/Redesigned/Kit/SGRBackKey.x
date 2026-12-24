@@ -8,12 +8,38 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "SGRTerm.h"
 #import "SGRTokens.h"
 
 static char kKeyKey;
 
 static const CGFloat kBackLead = 16;   // where iOS puts it (the ring in 0.95.14's screenshots)
+
+// Lucid's, the chevron alone. iOS draws the ring whatever the alpha of the view that holds it (Mac, 0.102.76), so that is
+// hidden and the chevron presses the button itself.
+@interface SGRBareBack : UIControl
+@property (nonatomic, weak) UIControl *button;
+@end
+@implementation SGRBareBack
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = @"Back";
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    [self addTarget:self action:@selector(press) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (void)press { [self.button sendActionsForControlEvents:UIControlEventTouchUpInside]; }
+- (BOOL)accessibilityActivate {
+    [self press];
+    return YES;
+}
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.alpha = highlighted ? 0.5 : 1;
+}
+@end
 
 static void dressBack(UIView *button, BOOL again) {
     UIView *key = objc_getAssociatedObject(button, &kKeyKey);
@@ -41,11 +67,13 @@ static void dressBack(UIView *button, BOOL again) {
     });
     if (!chevron) return;
     if (!key) {
-        key = SGRTermTheme() ? [SGRTermKey new] : [UIView new];
+        key = SGRTermTheme() ? [SGRTermKey new] : SGRLucidTheme() ? [SGRBareBack new] : [UIView new];
         if (SGRTermTheme()) ((SGRTermKey *)key).glyph = SGRTermBack;
-        else key.accessibilityIdentifier = @"SGR.Key";
-        key.userInteractionEnabled = NO;
-        key.accessibilityElementsHidden = YES;
+        else if (!SGRLucidTheme()) key.accessibilityIdentifier = @"SGR.Key";   // Lucid: the chevron alone
+        BOOL bare = [key isKindOfClass:SGRBareBack.class];
+        if (bare) ((SGRBareBack *)key).button = (UIControl *)button;
+        key.userInteractionEnabled = bare;
+        key.accessibilityElementsHidden = !bare;
         UIImageView *glyph = [UIImageView new];
         glyph.contentMode = UIViewContentModeCenter;
         glyph.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -69,7 +97,8 @@ static void dressBack(UIView *button, BOOL again) {
     }
     if (!CGRectEqualToRect(key.frame, frame)) key.frame = frame;
     if (key.superview != bar) [bar addSubview:key];
-    if (glass.alpha > 0.03) glass.alpha = 0.02;
+    if (SGRLucidTheme()) glass.hidden = YES;
+    else if (glass.alpha > 0.03) glass.alpha = 0.02;
     // Terminal's key is smaller than the ring SwiftUI still draws two views up, for this button alone
     UIView *ring = SGRTermTheme() ? glass.superview.superview : nil;
     if (ring != bar && ring.alpha > 0.03) ring.alpha = 0.02;
@@ -86,10 +115,20 @@ static void dressBack(UIView *button, BOOL again) {
 }
 %end
 
+// Lucid's bars: every button bare, without iOS 26's ring of glass round it.
+%group Bare
+%hook UIBarButtonItem
+- (BOOL)hidesSharedBackground {
+    return YES;
+}
+%end
+%end
+
 %ctor {
-    if (!SGRedesignedUI() || !SGStyleLaunchColor(@"GlassKey", @"background-color")) return;
+    if (!SGRedesignedUI() || !(SGRLucidTheme() || SGStyleLaunchColor(@"GlassKey", @"background-color"))) return;
     if (@available(iOS 26.0, *)) {
         %init;
+        if (SGRLucidTheme()) %init(Bare);
         SGRequireClasses(@[@"_UIButtonBarButton"]);
     }
 }

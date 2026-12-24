@@ -20,6 +20,7 @@
 //
 // The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
 // so it follows the app's language.
+#import "Redesigned/Lucid/SGRLucid.h"
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -27,6 +28,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Redesigned/Kit/SGRApple.h"
+#import "Redesigned/Lucid/LucidTabs.h"
 #import "Home.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
@@ -131,7 +133,8 @@ static UIVisualEffectView *barIn(UIView *wrapper) {
         sg_barMask.locations = @[@0, @0.45, @1];
         sg_bar.layer.mask = sg_barMask;
         sg_barTint = [CAGradientLayer layer];
-        sg_barTint.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.92].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.55].CGColor,
+        BOOL light = SGRLucidTheme();   // its page is lit to the top: a black band there cut it off
+        sg_barTint.colors = @[(id)[UIColor colorWithWhite:0 alpha:light ? 0.5 : 0.92].CGColor, (id)[UIColor colorWithWhite:0 alpha:light ? 0.28 : 0.55].CGColor,
                               (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
         sg_barTint.locations = @[@0, @0.5, @1];
         [sg_bar.contentView.layer addSublayer:sg_barTint];
@@ -290,7 +293,7 @@ static void layoutHeader(UIViewController *page) {
             if (owner && [laidOut isDescendantOfView:owner.viewIfLoaded]) layoutHeader(owner);
         });
         // The stack can be moved to its place after its own pass, and the title stood 26 pt too high (the phone, 2026-12-10).
-        if (SGRAppleTheme()) SGRObserveLayout(header, ^(UIView *laidOut) {
+        if ((SGRAppleTheme() || SGRLucidTheme())) SGRObserveLayout(header, ^(UIView *laidOut) {
             UIViewController *owner = weakPage;
             if (owner && [laidOut isDescendantOfView:owner.viewIfLoaded]) layoutHeader(owner);
         });
@@ -337,7 +340,7 @@ static void layoutHeader(UIViewController *page) {
 
         // The avatar keeps the leading edge, as in the Library header; the title starts after it.
         CGFloat leading = face ? CGRectGetMaxX(SGFrameIn(face, header)) + SGRGrid : SGRSideMargin, end = header.bounds.size.width - SGRSideMargin;
-        if (SGRAppleTheme()) {
+        if ((SGRAppleTheme() || SGRLucidTheme())) {
             if (face) end = CGRectGetMinX(SGFrameIn(face, header)) - SGRGrid;
             leading = SGRSideMargin;
         }
@@ -346,6 +349,15 @@ static void layoutHeader(UIViewController *page) {
         if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
         sg_title = title;
+    }
+    if (SGRLucidTheme()) {   // at the content's edge over the cover, and no title: the name is the cover's
+        sg_title.hidden = YES;
+        UIView *shell = face.superview;
+        if (shell) {   // by the header, which the side menu moves aside with the page: by the window it ran off the screen
+            CGPoint at = [shell convertPoint:face.center toView:header];
+            CGAffineTransform move = CGAffineTransformMakeTranslation(SGRLucidPageIn + 16 - at.x, 0);
+            if (!CGAffineTransformEqualToTransform(face.transform, move)) face.transform = move;
+        }
     }
     sg_face = face;
     UIView *wrapper = header.superview;

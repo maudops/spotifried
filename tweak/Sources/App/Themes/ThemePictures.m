@@ -1,6 +1,7 @@
 // The live preview at the top of a theme's page, and the themes in miniature (Themes.h).
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
+#import "Redesigned/Lucid/LucidPreview.h"
 #import "Themes.h"
 
 #pragma mark - the preview
@@ -257,27 +258,11 @@ static void glow(CGPoint at, CGFloat radius, uint32_t rgb) {
 }
 @end
 
-@interface SGTLucidBack : UIView
-@end
-@implementation SGTLucidBack
-- (void)drawRect:(CGRect)dirty {
-    CGRect r = self.bounds;
-    SGTFill(r, SGTColour(0x14060F, 1));
-    glow(CGPointMake(r.size.width * 0.1, 120), r.size.width * 0.8, 0xB4407A);
-    glow(CGPointMake(r.size.width, r.size.height * 0.5), r.size.width * 0.8, 0xF08A3C);
-    glow(CGPointMake(r.size.width * 0.15, r.size.height), r.size.width * 0.8, 0x5B3FD0);
-    SGTFill(r, [UIColor colorWithWhite:0 alpha:0.35]);
-}
-@end
-
-UIView *SGTLucidPage(void) {
-    SGTLucidBack *back = [SGTLucidBack new];
-    back.contentMode = UIViewContentModeRedraw;
-    return back;
-}
+UIView *SGTLucidPage(void) { return SGRLucidBackdrop(); }
 
 UIView *SGTPreview(SGTTheme *theme) {
     if (theme.look == SGTLookApple) return [[SGTApplePreview alloc] initWithTheme:theme];
+    if (theme.look == SGTLookLucid) return SGRLucidPreview();
     if (theme.look == SGTLookTerminal) return [[SGTTermPreview alloc] initWithTheme:theme];
     return theme.look == SGTLookAmp ? [[SGTAmpPreview alloc] initWithTheme:theme] : nil;
 }
@@ -341,17 +326,25 @@ UIView *SGTPreview(SGTTheme *theme) {
         SGTRoundFill(CGRectMake(W - 21, H - 21, 15, 15), 7.5, glass);
         SGTRoundFill(CGRectMake(11, H - 17, 14, 7), 3.5, accent);
     } else if (look == SGTLookLucid) {
-        glow(CGPointMake(30, 40), 80, 0xB4407A);
-        glow(CGPointMake(90, 115), 75, 0xF08A3C);
-        SGTDraw(@"Home", CGRectMake(9, 8, 80, 18), SGTFont(look, 15, UIFontWeightBlack), white, NSTextAlignmentLeft);
-        [[UIColor colorWithWhite:1 alpha:0.35] setStroke];
-        for (int i = 0; i < 4; i++) {
-            CGRect tile = CGRectMake(8.5 + i % 2 * 45, 34.5 + i / 2 * 34, 41, 29);
-            SGTRoundFill(tile, 10, [UIColor colorWithWhite:1 alpha:0.12]);
-            [[UIBezierPath bezierPathWithRoundedRect:tile cornerRadius:10] stroke];
-        }
-        SGTRoundFill(CGRectMake(8, H - 29, W - 16, 20), 10, [UIColor colorWithWhite:1 alpha:0.14]);
-        SGTRoundFill(CGRectMake(8, H - 29, (W - 16) * 0.5, 20), 10, [UIColor colorWithWhite:1 alpha:0.6]);
+        // a song's card out of its pocket: the cover, its light under it, the name and the keys
+        SGTFill(self.bounds, SGTColour(0x0B1626, 1));
+        CGRect card = CGRectMake(8, 10, W - 16, H - 18);
+        SGTRoundFill(CGRectMake(14, 7, W - 28, 20), 8, [UIColor colorWithWhite:1 alpha:0.1]);
+        CGContextRef context = UIGraphicsGetCurrentContext();
+        CGContextSaveGState(context);
+        UIBezierPath *edge = [UIBezierPath bezierPathWithRoundedRect:card cornerRadius:11];
+        [edge addClip];
+        SGTFill(card, SGTColour(0x1B3A5C, 1));
+        glow(CGPointMake(W * 0.35, 40), 62, 0x8FC3E8);
+        glow(CGPointMake(W * 0.8, 62), 46, 0x4A7FB5);
+        CGContextRestoreGState(context);
+        [[UIColor colorWithWhite:1 alpha:0.3] setStroke];
+        [edge stroke];
+        SGTRoundFill(CGRectMake(16, 92, 44, 6), 3, white);
+        SGTRoundFill(CGRectMake(16, 102, 28, 4), 2, [UIColor colorWithWhite:1 alpha:0.55]);
+        SGTRoundFill(CGRectMake(16, 114, W - 32, 2), 1, [UIColor colorWithWhite:1 alpha:0.25]);
+        SGTRoundFill(CGRectMake(16, 114, (W - 32) * 0.4, 2), 1, white);
+        for (int i = -1; i < 2; i++) SGTRoundFill(CGRectMake(W / 2 + i * 22 - (i ? 3 : 4.5), 126 - (i ? 3 : 4.5), i ? 6 : 9, i ? 6 : 9), i ? 3 : 4.5, white);
     } else if (look == SGTLookPod) {
         // the player itself: its face, the little screen with a list and the blue bar, the wheel (SGTColour: past the swap)
         BOOL black = SGTChoice(self.theme, @"look") == 1;

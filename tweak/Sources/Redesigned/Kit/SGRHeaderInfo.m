@@ -1,3 +1,4 @@
+#import "Redesigned/Kit/SGRMusicIcons.h"
 #import "Core/SGCore.h"
 #import "Core/Style/SGStyle.h"
 #import "SGRHeaderInfo.h"
@@ -6,6 +7,7 @@
 #import "SGRRestyle.h"
 #import "SGRTerm.h"
 #import "SGRTokens.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 
 const CGFloat SGRHeaderInfoBottom = 14;
 const CGFloat SGRHeaderInfoTitleRise = 56;
@@ -108,6 +110,7 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
     SGRTermCanvas *_term;
     SGRTermArt *_termArt;
     CGRect _termPane;
+    UIImageView *_beside;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -157,10 +160,120 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
         button.hidden = YES;
         [self addSubview:button];
     }
+    if (SGRLucidTheme()) {
+        for (UILabel *label in @[_title, _creator, _length]) label.textAlignment = NSTextAlignmentNatural;
+        _title.accessibilityIdentifier = nil;
+        _title.adjustsFontSizeToFitWidth = YES;
+        _title.minimumScaleFactor = 0.6;
+        _shuffle.plain = _trailing.plain = YES;
+        _play.round = YES;
+        [self sgr_dressLucid];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_dressLucid) name:SGRLucidLookChanged object:nil];
+    }
     SGAddPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applicationDidBecomeActive:)
                                                name:UIApplicationDidBecomeActiveNotification object:nil];
     return self;
+}
+
+// Lucid's: the words from the left, large, and under them the keys bare with Play in a ring at the far end.
+static const CGFloat kLucidSide = 16, kLucidPlay = 50;
+- (void)sgr_dressLucid {
+    BOOL solid = SGRLucidNow()->key == SGRLucidKeySolid;
+    [self sgr_sizeLucid];
+    _play.bare = SGRLucidNow()->key == SGRLucidKeyBare;
+    _creator.font = SGRLucidFont(15, UIFontWeightMedium);
+    _length.font = SGRLucidFont(14, UIFontWeightMedium);
+    _length.textColor = SGRSecondary();
+    _play.fillColor = solid ? UIColor.whiteColor : nil;
+    _play.contentColor = solid ? [UIColor colorWithWhite:0.07 alpha:1] : UIColor.whiteColor;
+    if (_play.source) [_play feedFrom:_play.source];
+    [_play setNeedsLayout];
+    [self setNeedsLayout];
+}
+
+static const CGFloat kBeside = 148;
+
+// A short name is as large as a name can be, a long one still stands in two lines.
+- (void)sgr_sizeLucid {
+    NSUInteger said = _title.text.length;
+    CGFloat size = _beside ? (said < 8 ? 46 : said < 18 ? 32 : 25) : self.heart ? 34 : said < 10 ? 62 : said < 20 ? 44 : 34;
+    UIFont *font = SGRLucidTitleFont(size);
+    if (![_title.font isEqual:font]) _title.font = font;
+    NSInteger lines = _beside ? 3 : 2;
+    if (_title.numberOfLines != lines) _title.numberOfLines = lines;
+}
+
+- (void)showBeside:(UIImage *)cover {
+    if (!cover && !_beside) return;
+    if (!cover) {
+        [_beside removeFromSuperview];
+        _beside = nil;
+        [self sgr_sizeLucid];
+        [self setNeedsLayout];
+        return;
+    }
+    if (!_beside) {
+        _beside = [UIImageView new];
+        _beside.contentMode = UIViewContentModeScaleAspectFill;
+        _beside.clipsToBounds = YES;
+        _beside.layer.cornerRadius = 10;
+        _beside.layer.cornerCurve = kCACornerCurveContinuous;
+        [self insertSubview:_beside atIndex:0];
+        [self sgr_sizeLucid];
+        [self setNeedsLayout];
+    }
+    if (_beside.image != cover) _beside.image = cover;
+}
+
+- (void)sgr_layLucid {
+    [self sgr_sizeLucid];
+    CGFloat width = self.bounds.size.width, text = MAX(0, width - 2 * kLucidSide);
+    CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - [self contentHeightForWidth:width] - [self cardBlockForWidth:width]);
+    UILabel *previous = nil;
+    CGFloat left = kLucidSide, foot = 0;
+    if (_beside) {   // the words stand at the cover's foot
+        _beside.frame = CGRectMake(kLucidSide, y, kBeside, kBeside);
+        left = CGRectGetMaxX(_beside.frame) + 16;
+        text = MAX(0, width - left - kLucidSide);
+        foot = y + kBeside;
+        CGFloat tall = 0;
+        for (UILabel *label in @[_title, _creator, _length]) if (!label.hidden) tall += ceil([self sgr_sizeOf:label width:text].height) + 2;
+        y += MAX(0, kBeside - tall);
+    }
+    for (UILabel *label in @[_title, _creator, _length]) {
+        if (label.hidden) continue;
+        if (previous) y += _beside ? 2 : [self sgr_gapAfter:previous];
+        CGSize size = [self sgr_sizeOf:label width:text];
+        label.frame = CGRectMake(left, y, text, ceil(size.height));
+        if (label == _title && _titleImage) {
+            _logo.frame = CGRectMake(kLucidSide, y, size.width, ceil(size.height));
+            _logo.accessibilityLabel = _title.text;
+        }
+        y += ceil(size.height);
+        previous = label;
+    }
+    if (_beside) y = foot, text = MAX(0, width - 2 * kLucidSide);
+    if (previous) y += kRowAbove;
+    CGFloat side = SGRActionHeight, x = kLucidSide - 10;
+    _albumControls.frame = CGRectMake(0, y, width - kLucidPlay - 2 * kLucidSide, side);
+    _albumControls.scrollEnabled = NO;
+    for (UIView *button in _albumControls ? @[_shuffle, _albumDownload, _trailing] : @[_shuffle, _trailing]) {
+        if (button.hidden) continue;
+        button.frame = CGRectMake(x, _albumControls ? 0 : y, 44, side);
+        x += 50;
+    }
+    _play.frame = CGRectMake(width - kLucidSide - kLucidPlay, y + (side - kLucidPlay) / 2, kLucidPlay, kLucidPlay);
+    y += side;
+    if (!_about.hidden) {
+        y += kAboutAbove;
+        _about.frame = CGRectMake(kLucidSide, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
+        y = CGRectGetMaxY(_about.frame);
+    }
+    if (_card) {
+        CGFloat cardWidth = [self cardWidthForWidth:width];
+        _card.frame = CGRectMake(round((width - cardWidth) / 2), y + kCardAbove, cardWidth, ceil([_card sizeThatFits:CGSizeMake(cardWidth, CGFLOAT_MAX)].height));
+    }
 }
 
 - (void)dealloc {
@@ -250,7 +363,7 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
     if (!_creator.userInteractionEnabled || _creator.hidden) return nil;
     CGSize text = [_creator sizeThatFits:CGSizeMake(_creator.bounds.size.width, CGFLOAT_MAX)];
     CGRect frame = _creator.frame;
-    CGRect word = CGRectInset(CGRectMake(round(CGRectGetMidX(frame) - text.width / 2), frame.origin.y,
+    CGRect word = CGRectInset(CGRectMake(SGRLucidTheme() ? frame.origin.x : round(CGRectGetMidX(frame) - text.width / 2), frame.origin.y,
                                          MIN(text.width, frame.size.width), frame.size.height), -8, -6);
     return CGRectContainsPoint(word, point) ? _creator : nil;
 }
@@ -265,7 +378,7 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
     }
     if (shuffle) [_shuffle feedFrom:shuffle];
     if (play) {
-        if (playColor) _play.contentColor = playColor;
+        if (playColor && !SGRLucidTheme()) _play.contentColor = playColor;
         [_play feedFrom:play];
     }
     if (trailing) [_trailing feedFrom:trailing];
@@ -333,6 +446,7 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
         [self addSubview:_albumControls];
         [_albumControls addSubview:_shuffle];
         _albumDownload = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+        _albumDownload.plain = SGRLucidTheme();
         _albumDownload.fallbackGlyph = [UIImage systemImageNamed:@"arrow.down"];
         _albumDownload.accessibilityIdentifier = @"Spotifried.Album.Download";
         [_albumControls addSubview:_albumDownload];
@@ -381,6 +495,7 @@ static BOOL setText(UILabel *label, NSString *element, NSString *text) {
         height += ceil([self sgr_sizeOf:label width:text].height);
         previous = label;
     }
+    if (_beside) height = kBeside;
     if (previous) height += kRowAbove;
     height += SGRActionHeight;
     if (!_about.hidden) height += kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
@@ -435,7 +550,7 @@ static UIImage *heartCover(void) {
         CGContextDrawLinearGradient(context.CGContext, fade, CGPointZero, CGPointMake(120, 120), 0);
         CGGradientRelease(fade);
         CGColorSpaceRelease(space);
-        UIImage *heart = [[UIImage systemImageNamed:@"heart.fill"] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        UIImage *heart = [[UIImage systemImageNamed:SGRLikedSymbol(YES)] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
         [heart drawInRect:CGRectMake(38, 42, 44, 38)];
     }];
     return image;
@@ -599,6 +714,10 @@ static UIImage *heartCover(void) {
     [super layoutSubviews];
     if (_term) {
         [self sgr_layTerm];
+        return;
+    }
+    if (SGRLucidTheme()) {
+        [self sgr_layLucid];
         return;
     }
     if (deckOn()) {

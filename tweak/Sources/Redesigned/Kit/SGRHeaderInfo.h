@@ -26,7 +26,9 @@ extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the pic
 // Room left over above the window, below the page's buttons; negative when the cover had to shrink, 0 with no window.
 - (CGFloat)deckSpare;
 - (void)showCreatorLink:(UIView *)control;
-@property (nonatomic) BOOL heart;   // Liked Songs, which has no cover: Terminal draws one
+// Lucid's playlist in words: the cover small at the left, the name beside it. nil for the name over the large one.
+- (void)showBeside:(UIImage *)cover;
+@property (nonatomic) BOOL heart;   // Liked Songs, which has no cover: Terminal draws one, Lucid keeps its name smaller
 @property (nonatomic, copy) NSString *kind;   // "playlist", "album", "artist", after the creator in Terminal's
 @property (nonatomic, copy) BOOL (^trailingState)(BOOL *on);
 @property (nonatomic, copy) NSString *trailingOffSymbol;

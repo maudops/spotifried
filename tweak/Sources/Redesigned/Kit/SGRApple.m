@@ -21,7 +21,7 @@ NSNumber *SGRAppleSetting(NSString *key) {
     static NSDictionary *settings;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        settings = @{SGRKeyNavbarHideLabels: @NO, SGRKeyNavbarAppleIcons: @YES, SGRKeyHomeTopPicks: @YES, SGRKeyHomeTitle: @YES,
+        settings = @{SGRKeyNavbarHideLabels: @NO, SGRKeyNavbarAppleIcons: @(SGThemeChoice(@"icons", 0) == 0), SGRKeyHomeTopPicks: @YES, SGRKeyHomeTitle: @YES,
                      SGRKeyNowPlayingRoundedArtwork: @YES, SGRKeyPlayerVolume: @YES};
     });
     NSNumber *value = settings[key];

@@ -32,6 +32,14 @@ static SGTOption *toggle(NSString *title, NSString *name) {
     return option(SGTSwitch, title, name, 1);
 }
 
+// The moving artwork in a theme's own player's cover (Redesigned/Kit/SGRCoverMotion.h), off unless switched on; the
+// player ⋯ menu's Moving Cover row sets the same option.
+static SGTOption *movingCover(void) {
+    SGTOption *made = option(SGTSwitch, @"Moving cover", @"motion", 0);
+    made.note = @"The song\u2019s Canvas plays in the cover";
+    return made;
+}
+
 static SGTOption *segments(NSString *title, NSString *name, NSArray<NSString *> *choices) {
     SGTOption *made = option(SGTSegments, title, name, 0);
     made.choices = choices;
@@ -101,6 +109,7 @@ static SGTTheme *amp(void) {
             toggle(@"Level meters", @"player.meters"),
             toggle(@"Lyrics display", @"player.lyrics"),
             toggle(@"Cover in a frame", @"player.frame"),
+            movingCover(),
         ]),
         group(@"Home", @[
             toggle(@"Quick play display", @"home.display"),
@@ -142,6 +151,9 @@ static SGTTheme *apple(void) {
             swatches(@"Accent", @"accent", @[@"#FA2D48", @"#0A84FF", @"#30D158", @"#FF9F0A", @"song"],
                      @[accent(@"#FA2D48"), accent(@"#0A84FF"), accent(@"#30D158"), accent(@"#FF9F0A"), accent(@"song")]),
             picked(segments(@"Pages", @"pages", @[@"Black", @"Song\u2019s colours"]), 0, @[@{}, @{SGRKeyHomeBackground: @(SGRBackgroundColours)}]),
+        ]),
+        group(@"Icons", @[
+            noted(segments(@"Icons", @"icons", @[@"Apple Music", @"Spotify"]), @"Tabs, menus, rows and the star"),
         ]),
         group(@"Player", @[
             picked(segments(@"Background", @"playerBackground", @[@"Moving", @"Blurred", @"Black"]), 0, @[@{},
@@ -187,6 +199,7 @@ static SGTTheme *terminal(void) {
             toggle(@"Scan lines", @"scan"),
             toggle(@"Glow", @"glow"),
         ]),
+        group(@"Player", @[movingCover()]),
         group(@"Prompt", @[
             toggle(@"Blinking cursor", @"prompt.blink"),
             segments(@"Progress", @"prompt.progress", @[@"=>--", @"##--", @"\u2588\u2591\u2591"]),
@@ -198,26 +211,55 @@ static SGTTheme *terminal(void) {
     ]);
 }
 
+// Lucid, to the Customise sheet of docs/concepts/lucid/pocket.html: read by Redesigned/Lucid/SGRLucid.m, which shows it at
+// once on the bar, the player and the pocket. A look sets the options under it, and each can be changed from there.
 static SGTTheme *lucid(void) {
-    return theme(@"Lucid", @"Clear glass over the song's colours", SGTLookLucid,
-                 @"Most of this changes after a restart.", @[
-        group(@"Colours", @[
-            slider(@"How strong", @"strength", 70, nil),
-            slider(@"How fast they drift", @"drift", 35, ^NSDictionary *(NSInteger value) {
-                // 25 to 300 % of the standard speed, which is the slider's 35
-                return @{@"spotifyglass.redesign.fluid.speed": @(value <= 35 ? 25 + value * 75 / 35 : 100 + (value - 35) * 200 / 65)};
-            }),
-            segments(@"Taken from", @"oneColour", @[@"Song", @"One colour"]),
+    NSDictionary *smoke = @{@"lucid.glass": @2, @"lucid.edge": @22, @"lucid.light": @41, @"lucid.key": @1};
+    NSDictionary *bloom = @{@"lucid.glass": @1, @"lucid.edge": @70, @"lucid.corner": @94, @"lucid.light": @93, @"lucid.font": @1, @"lucid.bar": @1, @"lucid.key": @2};
+    NSDictionary *studio = @{@"lucid.glass": @3, @"lucid.edge": @0, @"lucid.corner": @0, @"lucid.light": @30, @"lucid.font": @2, @"lucid.cover": @1, @"lucid.bar": @2};
+    NSDictionary *midnight = @{@"lucid.glass": @2, @"lucid.edge": @30, @"lucid.corner": @50, @"lucid.light": @0, @"lucid.weight": @0};
+    NSDictionary *vinyl = @{@"lucid.cover": @2, @"lucid.bar": @2, @"lucid.key": @1, @"lucid.font": @3, @"lucid.light": @57, @"lucid.corner": @83};
+    return theme(@"Lucid", @"Every song a card of clear glass", SGTLookLucid,
+                 @"The bar and the player change at once, the pages after a restart.", @[
+        group(@"Look", @[
+            picked(segments(@"Start from", @"look", @[@"Clear", @"Smoke", @"Bloom", @"Studio", @"Night", @"Vinyl"]), 0, @[@{}, smoke, bloom, studio, midnight, vinyl]),
         ]),
         group(@"Glass", @[
-            picked(segments(@"Kind", @"kind", @[@"Clear", @"Frosted"]), 0, @[@{}, @{@"--kind": @"glass"}]),
-            slider(@"Roundness", @"roundness", 80, ^NSDictionary *(NSInteger value) {
-                return @{@"--round": [NSString stringWithFormat:@"%ldpt", (long)lround(value * 18 / 80.0)]};
-            }),
-            picked(toggle(@"Bright edges", @"edges"), 1, @[@{@"--rim": @"alpha ( white , 0% )", @"--rim-big": @"alpha ( white , 0% )"}, @{}]),
+            segments(@"Glass", @"lucid.glass", @[@"Clear", @"Frosted", @"Smoke", @"None"]),
+            slider(@"Edge light", @"lucid.edge", 55, nil),
+            slider(@"Corners", @"lucid.corner", 72, nil),
         ]),
-        group(@"Playing bar", @[
-            picked(toggle(@"Fills as the song plays", @"fills"), 1, @[@{@"--progress": @"line"}, @{}]),
+        group(@"Light", @[
+            segments(@"Comes from", @"lucid.source", @[@"The song", @"A colour"]),
+            swatches(@"Colour", @"lucid.colour", @[@"#3D6BFF", @"#8A4DFF", @"#FF3D5A", @"#FF8A3D", @"#17B890", @"#D9DDE6"], nil),
+            slider(@"Strength", @"lucid.light", 67, nil),
+            slider(@"Movement", @"lucid.drift", 45, nil),
+        ]),
+        group(@"Player", @[
+            segments(@"Cover", @"lucid.cover", @[@"Full", @"Framed", @"Disc"]),
+            picked(segments(@"Progress", @"lucid.bar", @[@"Line", @"Thick", @"Wave", @"Fuse", @"Smoke"]), 3, nil),
+            noted(segments(@"Bar's line", @"lucid.line", @[@"Smoke", @"Plain"]), @"The now playing bar's progress"),
+            segments(@"Play button", @"lucid.key", @[@"Bare", @"Ring", @"Solid"]),
+            picked(segments(@"Skip", @"lucid.skip", @[@"Pages", @"Slide", @"Melt", @"Zoom", @"Cube", @"Wheel"]), 1, nil),
+            picked(movingCover(), 1, nil),
+        ]),
+        group(@"Layout", @[
+            segments(@"Home's top", @"lucid.home", @[@"Cover", @"Grid", @"List"]),
+            segments(@"Home's rows", @"lucid.rows", @[@"Wall", @"Cards", @"Strips"]),
+            segments(@"Search", @"lucid.search", @[@"Bands", @"Wall", @"Names", @"Small"]),
+            segments(@"Library", @"lucid.library", @[@"Wall", @"List", @"Small", @"Bands", @"Names"]),
+            segments(@"Playlist", @"lucid.playlist", @[@"Covers", @"Strips", @"Words"]),
+            segments(@"Menus", @"lucid.menu", @[@"Bar", @"Page", @"Words", @"Card"]),
+            segments(@"Tab bar", @"lucid.tabs", @[@"Icons", @"Names"]),
+            picked(noted(segments(@"Icons", @"icons", @[@"Apple Music", @"Spotify"]), @"A star or a heart, menus and rows; after a restart"), 0, nil),
+        ]),
+        group(@"Type", @[
+            segments(@"Font", @"lucid.font", @[@"Sans", @"Round", @"Wide", @"Serif", @"Mono"]),
+            picked(segments(@"Titles", @"lucid.weight", @[@"Light", @"Bold", @"Heavy"]), 1, nil),
+            slider(@"Size", @"lucid.size", 43, nil),
+        ]),
+        group(@"Motion", @[
+            slider(@"Speed", @"lucid.speed", 50, nil),
         ]),
     ]);
 }
@@ -233,6 +275,7 @@ static SGTTheme *pod(void) {
         group(@"Wheel", @[
             noted(toggle(@"Clicks", @"clicks"), @"a tick you feel as the ring turns"),
         ]),
+        group(@"Player", @[movingCover()]),
     ]);
 }
 

@@ -32,6 +32,18 @@ SGDSPWide *SGDSPWideCreate(double rate, double levelPercent);
 void SGDSPWideSet(SGDSPWide *wide, double levelPercent);
 void SGDSPWideRun(void *wide, float *left, float *right, uint32_t frames);
 
+// The middle of the sound over a voice's range, lowered by percent (SGDSPVoice.m); 2048 frames late.
+typedef struct SGDSPVocals SGDSPVocals;
+SGDSPVocals *SGDSPVocalsCreate(double rate, double percent);
+void SGDSPVocalsSet(SGDSPVocals *vocals, double percent);
+void SGDSPVocalsRun(void *vocals, float *left, float *right, uint32_t frames);
+
+// -100 all left ... 100 all right.
+typedef struct SGDSPBalance SGDSPBalance;
+SGDSPBalance *SGDSPBalanceCreate(double percent);
+void SGDSPBalanceSet(SGDSPBalance *balance, double percent);
+void SGDSPBalanceRun(void *balance, float *left, float *right, uint32_t frames);
+
 typedef struct SGDSPCompander SGDSPCompander;
 SGDSPCompander *SGDSPCompanderCreate(double rate, double timeConstant, const double frequencies[7], const double gains[7]);
 void SGDSPCompanderSet(SGDSPCompander *compander, double timeConstant, const double gains[7]);

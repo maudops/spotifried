@@ -6,6 +6,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "ListeningStats.h"
+#import "Recap.h"
 #import "SGPlayLog.h"
 
 static const int64_t kDay = 86400;
@@ -42,7 +43,9 @@ static SGModSection *topSection(NSString *title, NSArray<SGStatEntry *> *entries
 static UIViewController *periodPage(NSString *title, int64_t since) {
     SGStats *stats = SGStatsSince(SGListeningLog().plays, since, 25);
     NSString *time = duration(stats.ms), *plays = playsText(stats.plays);
+    SGModRow *recap = SGWithSymbol(SGActionRow(@"Play the recap", nil, ^{ SGRecapShow(title, since); }), @"play.rectangle.on.rectangle");
     return [[SGModPage alloc] initWithTitle:title intro:nil sections:@[
+        SGSection(nil, @[recap]),
         SGSection(nil, @[
             SGStatRow(@"Listening time", ^NSString *{ return time; }),
             SGStatRow(@"Plays", ^NSString *{ return plays; }),
@@ -147,6 +150,7 @@ UIViewController *SGListeningStatsPage(void) {
         [periods addObject:row];
     }
 
+    SGModRow *recap = SGWithSymbol(SGActionRow(@"Recap", nil, ^{ SGRecapShow(@"Past month", (int64_t)time(NULL) - 30 * kDay); }), @"sparkles.rectangle.stack");
     SGModRow *import = SGWithSymbol(SGStatActionRow(@"Import Spotify's data export", nil,
                                                     ^NSString *{ return sg_importing ? @"Importing…" : nil; }, nil), @"square.and.arrow.down");
     SGModRow *erase = SGWithSymbol(SGActionRow(@"Erase listening history", nil, nil), @"trash");
@@ -154,6 +158,7 @@ UIViewController *SGListeningStatsPage(void) {
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Record plays", nil, SGKeyListeningStats)],
                        @"A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone."),
+        SGNotedSection(nil, @[recap], @"The past month as a story: your minutes, artist, songs, hour and day. Every period below has its own."),
         SGSection(nil, periods),
         SGNotedSection(nil, @[
             SGStatRow(@"Plays", ^NSString *{ return [NSString stringWithFormat:@"%lu", (unsigned long)SGListeningLog().plays.count]; }),

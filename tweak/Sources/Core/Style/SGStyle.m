@@ -885,9 +885,11 @@ void SGStyleApply(UIView *view) {
     sg_costViews++;
 }
 
+static char kDotKey;   // the fill of `-sg-artwork: dot`
+
 static void apply(UIView *view) {
     SGStyleGeneration *g = sg_generation;
-    NSMutableDictionary<NSString *, id> *props = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, id> *props = nil;
     if (g.rules) {
         // the last hits win, so none may be cut off: a view matching more than this is logged and keeps the first ones
         enum { kMaxHits = 256 };
@@ -899,6 +901,12 @@ static void apply(UIView *view) {
             warned = YES;
             n = kMaxHits;
         }
+        // Most views: no rule is about them, nothing was set on them, and they are no label under a styled container.
+        // Every view entering a window comes through here, so a menu's few hundred must cost nothing.
+        if (!n && ![sg_styled objectForKey:view.layer] && !SGFlexAnyContainer() && !objc_getAssociatedObject(view, &kDotKey)
+            && !([view isKindOfClass:UILabel.class] && sg_styled.count && inheritedText(view))
+            && ![view.accessibilityIdentifier isEqualToString:@"SPTNowPlayingBar"]) return;
+        props = [NSMutableDictionary dictionary];
         NSMutableDictionary<NSString *, NSArray *> *decls = [NSMutableDictionary dictionary];
         NSSet<NSString *> *above = nil;   // worked out only when a matched rule is inside @screen
         for (int i = 0; i < n; i++) {
@@ -927,6 +935,7 @@ static void apply(UIView *view) {
             props[@"background-color"] = [UIColor colorWithRed:fr * fa + sr * (1 - fa) green:fg * fa + sg * (1 - fa) blue:fb * fa + sb * (1 - fa) alpha:1];
         }
     }
+    if (!props) props = [NSMutableDictionary dictionary];
     // -sg-artwork at run time (phase 8): square and circle as a radius, hidden as visibility; record is the player's
     // own (a launch-time setting, Kit/SGRThemeSettings.m)
     NSString *artwork = [props[@"-sg-artwork"] isKindOfClass:NSString.class] ? props[@"-sg-artwork"] : nil;
@@ -936,7 +945,6 @@ static void apply(UIView *view) {
     // dot: the picture covered by a solid fill of the element's background-color, inside whatever round slot clips it
     // (Amp '97's LEDs on the shortcut rows: dark, lit when that playlist plays). The fill is a layer of ours over
     // Spotify's image, so its own fades and reloads cannot uncover it.
-    static char kDotKey;
     CALayer *dot = objc_getAssociatedObject(view, &kDotKey);
     if ([artwork isEqualToString:@"dot"]) {
         UIColor *fill = [props[@"background-color"] isKindOfClass:UIColor.class] ? props[@"background-color"] : UIColor.blackColor;

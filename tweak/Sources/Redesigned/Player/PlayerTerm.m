@@ -1,5 +1,6 @@
 // The player in the Terminal theme: five live panes over a row of keys, to the concept of 2026-12-11
 // (docs/concepts/terminal/rebuild.html, 390x844). What it does is PlayerDeck.x's; this draws it.
+#import "Redesigned/Kit/SGRCoverMotion.h"
 #import "Core/SGCore.h"
 #import "Core/SGThemeOptions.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -95,6 +96,22 @@
     _cover.isAccessibilityElement = YES;
     _cover.accessibilityLabel = @"Cover art";
     [self addSubview:_cover];
+    // the moving artwork over the cover while the background style is Animated (Kit/SGRCoverMotion.h), in the
+    // terminal's ink: the clip's light and shade under its colour
+    SGRCoverMotionView *motion = [[SGRCoverMotionView alloc] initWithFrame:_cover.bounds];
+    motion.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    motion.dress = ^(CALayer *clip) {
+        CALayer *ink = clip.superlayer.sublayers.lastObject;
+        if (ink == clip || ![ink.name isEqualToString:@"SGR.Term.MotionInk"]) {
+            ink = [CALayer layer];
+            ink.name = @"SGR.Term.MotionInk";
+            ink.compositingFilter = @"colorBlendMode";
+            [clip.superlayer addSublayer:ink];
+        }
+        ink.backgroundColor = SGRTermColor(SGRTermBright).CGColor;
+        ink.frame = clip.superlayer.bounds;
+    };
+    [_cover addSubview:motion];
 
     _swipes = [UIView new];
     for (NSNumber *direction in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
@@ -116,7 +133,10 @@
     [self on:_top.left tap:^(SGRTermDeck *deck) { SGRDeckPress(deck.superview, @"now-playing-minimize-button"); }];
     _top.right.glyph = SGRTermMore;
     _top.right.accessibilityLabel = @"More";
-    [self on:_top.right tap:^(SGRTermDeck *deck) { SGRDeckPress(deck.superview, @"Context menu"); }];
+    [self on:_top.right tap:^(SGRTermDeck *deck) {
+        SGRPlayerMenuComesFrom(deck->_top.right);   // the player's ⋯ menu (PlayerMenu.x), not Spotify's song menu
+        SGRDeckPress(deck.superview, @"Context menu");
+    }];
     [self addSubview:_top];
 
     _seek = [SGRTermSeek new];

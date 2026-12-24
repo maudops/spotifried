@@ -27,6 +27,9 @@ extern NSNotificationName const SGRFieldColorDidChangeNotification;
 // SGRNeutralField until a colour arrives.
 @property (nonatomic, readonly) UIColor *fieldColor;
 
+// Lucid: the page is lit by its own artwork, not the playing song's.
+@property (nonatomic) BOOL ownLight;
+
 - (void)setProvisionalColor:(UIColor *)color;
 - (void)setPreferredColor:(UIColor *)color;
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated;

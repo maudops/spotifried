@@ -6,6 +6,7 @@
 // The wheel (concept, docs/concepts/ipod/index.html): MENU goes back (at a tab's first page it opens the main menu),
 // the sides skip, the bottom plays and pauses, the ring scrolls the screen's list a step at a time, the centre picks
 // and, held, opens the menu of what is shown.
+#import "Redesigned/Kit/SGRCoverMotion.h"
 #import <objc/message.h>
 #import <execinfo.h>
 #import <dlfcn.h>
@@ -901,6 +902,16 @@ typedef NS_ENUM(NSInteger, SGRPodPlayerMode) { SGRPodPlayerVolume, SGRPodPlayerS
 @implementation SGRPodNowPlaying {
     MPVolumeView *_volume;
     NSTimer *_timer;
+    SGRCoverMotionView *_motion;   // the moving artwork in the cover, while the background style is Animated
+}
+
+// Over the cover just drawn: the clip, square like the cover, when there is one.
+- (void)placeMotion:(CGRect)cover {
+    if (!_motion) {
+        _motion = [SGRCoverMotionView new];
+        [self addSubview:_motion];
+    }
+    if (!CGRectEqualToRect(_motion.frame, cover)) _motion.frame = cover;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -1002,6 +1013,7 @@ typedef NS_ENUM(NSInteger, SGRPodPlayerMode) { SGRPodPlayerVolume, SGRPodPlayerS
     // the cover, its shadow and its reflection
     CGFloat side = 270 * s;
     CGRect cover = CGRectMake(round((W - side) / 2), 30 * s, side, side);
+    [self placeMotion:cover];
     if (art) {
         CGContextSaveGState(c);
         CGContextSetShadowWithColor(c, CGSizeMake(0, 2 * s), 8 * s, [hex(0x000000) colorWithAlphaComponent:0.35].CGColor);
@@ -1163,6 +1175,7 @@ typedef NS_ENUM(NSInteger, SGRPodPlayerMode) { SGRPodPlayerVolume, SGRPodPlayerS
 
     // the cover, its shadow and its reflection
     CGRect cover = CGRectMake(14 * s, 30 * s, 150 * s, 150 * s);
+    [self placeMotion:cover];
     if (art) {
         CGContextSaveGState(c);
         CGContextSetShadowWithColor(c, CGSizeMake(0, 2 * s), 6 * s, [hex(0x000000) colorWithAlphaComponent:0.35].CGColor);

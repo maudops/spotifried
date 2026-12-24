@@ -4,6 +4,9 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRTermPage.h"
 #import "Playlist.h"
+#import "Redesigned/Kit/SGRApple.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 #import <objc/message.h>
 
 static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
@@ -134,6 +137,21 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 
 @end
 
+// The cover that was tapped, where the page's own will be, from the first frame it slides in.
+static CGFloat sg_heroHeight;   // the last page's, kept for the first of the next launch; each theme has its own
+static NSString *heroKey(void) {
+    return [@"spotifyglass.redesign.playlist.hero." stringByAppendingString:SGRLucidTheme() ? @"lucid" : SGRAppleTheme() ? @"apple" : @"other"];
+}
+UIView *SGRPlaylistShowTapped(UIView *curtain, UIImage *cover) {
+    CGFloat width = curtain.bounds.size.width;
+    if (sg_heroHeight <= 0) sg_heroHeight = [NSUserDefaults.standardUserDefaults doubleForKey:heroKey()];
+    SGRPlaylistHero *hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectMake(0, 0, width, sg_heroHeight > 0 ? sg_heroHeight : round(width * 1.05))];
+    hero.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    hero.picture.image = cover;
+    [curtain addSubview:hero];
+    return hero;
+}
+
 static UIImageView *coverImageIn(UIView *cover) {
     __block UIImageView *found = nil, *empty = nil;
     SGForEachView(cover, ^(UIView *v) {
@@ -164,12 +182,14 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
         objc_setAssociatedObject(hero, &kHeroHeightKey, @(height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGLog(@"redesign playlist: hero %.0fpt across the top of the plane", height);
     }
-    if (height < kMinHero) return;
-    CGFloat bottom = MAX(kMinHero, round(height + reach)) + stretch;
+    BOOL strips = SGRLucidTheme() && SGRLucidPlaylist() == SGRLucidPlaylistStrips;   // its cover is cut to a band: to just over the keys
+    if (height < kMinHero && !strips) return;
+    CGFloat bottom = MAX(kMinHero, strips ? round(plane.bounds.size.height - stretch - 84) : round(height + reach)) + stretch;
     // Flexible height as well, for a plane resized after this pass in the same frame.
     hero.autoresizingMask = UIViewAutoresizingFlexibleHeight;
     CGRect frame = CGRectMake(0, 0, plane.bounds.size.width, bottom);
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
+    if (stretch < 0.5 && bottom != sg_heroHeight) [NSUserDefaults.standardUserDefaults setDouble:sg_heroHeight = bottom forKey:heroKey()];
 
     [hero followCover:coverImageIn(cover)];
     conceal(cover);
@@ -267,6 +287,7 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     // Only what the button draws goes: a concealed layer still sends the actions the capsule fires.
     conceal(play);
 
+    if (SGRLucidTheme() && info.heart != liked) info.heart = liked, [info setNeedsLayout];
     [info showCreatorLink:SGRFindByIdentifier(block, @"Components.PlaylistHeader.collaboratorsButton", &kCreatorKey)];
 
     UIView *page = SGRPlaylistPageOf(root);
@@ -284,6 +305,8 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     }
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
     // The name and Play are what the header waits for; the row's other buttons fade in on their own when late.
+    // Liked Songs has no cover to wait for: its page stood covered for the whole cap (reveal trace, Mac, 2026-12-20).
+    if (liked) SGRRevealMark(page, SGRRevealPicture), SGRRevealMark(page, SGRRevealColor);
     if (title && play) SGRRevealMark(page, SGRRevealHeader);
 
     static BOOL logged;
@@ -447,6 +470,16 @@ static void hookHeight(id controller) {
     SGLog(@"redesign playlist: headerHeight of %@ (a %@) hooked", name, NSStringFromClass(object_getClass(controller)));
 }
 
+// Lucid's cover stands whole, or cut to a band over the strips, or small in a header no taller than it.
+static CGFloat lucidSpare(SGRHeaderInfo *info, UIView *plane) {
+    CGFloat top = info.window.safeAreaInsets.top, content = [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoBottom;
+    switch (SGRLucidPlaylist()) {
+        case SGRLucidPlaylistStrips: return plane.bounds.size.height - top + 150 + content;
+        case SGRLucidPlaylistWords: return plane.bounds.size.height - (top + 98 + content);
+        default: return 0;
+    }
+}
+
 static void fitHeader(UIViewController *headerVC, SGRHeaderInfo *info, UIView *plane, UIView *block) {
     id controller = headerControllerOf(headerVC);
     if (!controller || objc_getAssociatedObject(controller, &kNoCutKey) || !info.window || plane.bounds.size.height < 1) return;
@@ -476,7 +509,7 @@ static void fitHeader(UIViewController *headerVC, SGRHeaderInfo *info, UIView *p
     SGTrace(@"amphead", @"fit: plane %.0f, block to %.0f, over %.0f, strikes %ld, cut %.0f, spare %.0f%@", plane.bounds.size.height,
             CGRectGetMaxY(block.frame), over, (long)strikes, cut, info.deckSpare, lost ? @", lost" : @"");
     if (!lost && fabs(over) > 1) return;
-    next = lost ? 0 : MAX(0, cut + info.deckSpare);
+    next = lost ? 0 : MAX(0, cut + (SGRLucidTheme() ? lucidSpare(info, plane) : info.deckSpare));
     if (fabs(next - cut) < 1) return;
     if (lost) objc_setAssociatedObject(controller, &kNoCutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(controller, &kCutKey, @(next), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -523,6 +556,11 @@ static void applyHeader(UIView *layout) {
     CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoTitleRise;
     if (cover) applyHero(layout, cover, plane, block, reach, stretch);
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
+    if (SGRLucidTheme()) {
+        BOOL words = SGRLucidPlaylist() == SGRLucidPlaylistWords;
+        if (hero.hidden != words) hero.hidden = words;
+        [info showBeside:words ? hero.picture.image : nil];
+    }
     if (stretch < 0.5) {
         [info deckCover:hero.picture over:hero room:CGRectGetMaxY(block.frame)];
         fitHeader(headerVC, info, plane, block);

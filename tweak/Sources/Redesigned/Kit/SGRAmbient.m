@@ -7,6 +7,8 @@
 #import "SGRFluid.h"
 #import "SGRBridges.h"
 #import "SGRWallpaper.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Shared/Player/PlayerState.h"
 
 // Blurred covers by image and blur amount, and cover colours by image, while the image lives (main thread only).
 static NSMapTable<UIImage *, NSMutableDictionary<NSNumber *, UIImage *> *> *blurs(void) {
@@ -85,6 +87,7 @@ static UIColor *lifted(UIColor *color) {
         SGRAmbientView *strong = weakSelf;
         if (strong.followsPlaying && strong.mode != SGRAmbientWallpaper) [strong setNeedsRefresh];
     }];
+    if (SGRLucidTheme()) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsRefresh) name:SGRLucidLookChanged object:nil];
     _wallpaperObserver = [NSNotificationCenter.defaultCenter addObserverForName:SGRWallpaperDidChangeNotification object:nil
                                                                           queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         SGRAmbientView *strong = weakSelf;
@@ -107,6 +110,7 @@ static UIColor *lifted(UIColor *color) {
 }
 
 - (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     [NSNotificationCenter.defaultCenter removeObserver:_activeObserver];
     [NSNotificationCenter.defaultCenter removeObserver:_observer];
     [NSNotificationCenter.defaultCenter removeObserver:_wallpaperObserver];
@@ -167,6 +171,7 @@ static UIColor *lifted(UIColor *color) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     _fluid.moving = [self drifts];
+    if (self.window && !_cover.image && SGRLucidTheme()) [self refresh];   // in the frame it comes in, or that one is black (film openliked1, Mac)
     if (self.window) [self setNeedsRefresh];
 }
 
@@ -194,6 +199,26 @@ static UIColor *lifted(UIColor *color) {
             if (strong && request == strong->_request) [strong showCover:image];
         });
         if (known) [self showCover:known];
+        return;
+    }
+    if (SGRLucidTheme()) {   // the card's own light, a little darker, so the card stands out from its page
+        NSUInteger request = ++_request;
+        _fluid.hidden = YES;
+        _fluid.moving = NO;
+        [self showWash:nil];
+        [self setParallax:0];
+        _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
+        SPTPlayerTrack *track = _followsPlaying || !_artwork ? SGPlayerState().track : nil;
+        if (!track && !_artwork && !_cover.image) [self showCover:SGRLucidNoArt().light];
+        __weak SGRAmbientView *weakSelf = self;
+        if (!track && _artwork) SGRLucidLight(_artwork, ^(UIImage *light) {   // the page's own picture's
+            SGRAmbientView *strong = weakSelf;
+            if (strong && request == strong->_request) [strong showCover:light];
+        });
+        if (track) SGRLucidLoadArt(track, ^(SGRLucidArt *art) {
+            SGRAmbientView *strong = weakSelf;
+            if (strong && request == strong->_request) [strong showCover:art.light];
+        });
         return;
     }
     // the drifting colours are held under a ceiling of their own already (SGRFluid.m): half the covers' dark over them
@@ -259,7 +284,7 @@ static UIColor *lifted(UIColor *color) {
 
 - (void)showCover:(UIImage *)image {
     if (_cover.image == image) return;
-    if (!self.window) {
+    if (!self.window || (!_cover.image && SGRLucidTheme())) {   // Lucid's pages come in lit, not from black
         _cover.image = image;
         return;
     }

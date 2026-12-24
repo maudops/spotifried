@@ -18,6 +18,8 @@
     copy.pronunciation = _pronunciation;
     copy.translation = _translation;
     copy.translationMade = _translationMade;
+    copy.romanised = _romanised;
+    copy.aside = _aside;
     return copy;
 }
 @end
@@ -106,6 +108,114 @@ static BOOL dictionaryScript(NSString *text) {
     });
     return [text rangeOfCharacterFromSet:set].location != NSNotFound;
 }
+
+BOOL SGKaraokeMayBreak(SGKaraokeWord *before, SGKaraokeWord *after) {
+    if (!after.joined) return YES;
+    for (SGKaraokeWord *word in @[before, after]) if (SGKaraokeUnspacedScript(word.text) || (word.text.length && dictionaryScript(word.text))) return YES;
+    return NO;
+}
+
+#pragma mark - what is in brackets
+
+static BOOL opens(unichar c) { return c == '(' || c == '[' || c == 0xFF08; }
+static BOOL closes(unichar c) { return c == ')' || c == ']' || c == 0xFF09; }
+
+// The words outside the brackets and the ones inside, or NO where none are or a bracket is part of a word ("thin(g)").
+// A bracket left open at the line's end, or closed with none open, is one that goes on over two lines.
+static BOOL partWords(NSArray<SGKaraokeWord *> *words, NSMutableArray<SGKaraokeWord *> *outside, NSMutableArray<SGKaraokeWord *> *inside) {
+    NSMutableString *text = [NSMutableString string];
+    for (SGKaraokeWord *word in words) [text appendFormat:@"%@%@", text.length && !word.joined ? @" " : @"", word.text ?: @""];
+    NSCharacterSet *letters = NSCharacterSet.alphanumericCharacterSet;
+    BOOL any = NO, in = NO;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (!opens(c) && !closes(c)) continue;
+        if (opens(c) && i > 0 && [letters characterIsMember:[text characterAtIndex:i - 1]]) return NO;
+        if (closes(c) && i + 1 < text.length && [letters characterIsMember:[text characterAtIndex:i + 1]]) return NO;
+        if (!any && closes(c)) in = YES;   // it began on the line before
+        any = YES;
+    }
+    if (!any) return NO;
+    NSMutableArray<SGKaraokeWord *> *last = nil;
+    for (SGKaraokeWord *word in words) {
+        NSUInteger length = word.text.length, from = 0;
+        BOOL first = YES;
+        for (NSUInteger i = 0; i <= length; i++) {
+            unichar c = i < length ? [word.text characterAtIndex:i] : 0;
+            if (i < length && !opens(c) && !closes(c)) continue;
+            NSString *piece = [word.text substringWithRange:NSMakeRange(from, i - from)];
+            NSMutableArray<SGKaraokeWord *> *into = in ? inside : outside;
+            if (piece.length && [piece rangeOfCharacterFromSet:letters].location == NSNotFound && (length != piece.length || !into.count)) {
+                // a comma after the bracket belongs to the word before it
+                NSString *end = into.lastObject.text;
+                if (into.count && into != last && end.length && [letters characterIsMember:[end characterAtIndex:end.length - 1]]) {   // it may have one already
+                    SGKaraokeWord *before = [SGKaraokeWord new], *had = into.lastObject;
+                    before.text = [had.text stringByAppendingString:piece];
+                    before.start = had.start, before.end = had.end, before.joined = had.joined;
+                    into[into.count - 1] = before;
+                }
+            } else if (piece.length) {
+                SGKaraokeWord *part = [SGKaraokeWord new];
+                double each = (double)(word.end - word.start) / MAX(1, length);
+                part.text = piece;
+                part.start = word.start + (NSInteger)(each * from);
+                part.end = i == length ? word.end : word.start + (NSInteger)(each * i);
+                part.joined = into.count && into == last && (word.joined || !first);
+                [into addObject:part];
+                last = into;
+                first = NO;
+            }
+            if (opens(c)) in = YES;
+            else if (closes(c)) in = NO;
+            from = i + 1;
+        }
+    }
+    return inside.count > 0;
+}
+
+static SGKaraokeLine *lineOf(SGKaraokeLine *line, NSArray<SGKaraokeWord *> *words) {
+    if (!words.count) return nil;
+    SGKaraokeLine *made = [line copy];
+    made.words = words;
+    return made;
+}
+
+SGKaraokeLine *SGKaraokeBracketsApart(SGKaraokeLine *line) {
+    NSMutableArray<SGKaraokeWord *> *lead = [NSMutableArray array], *behind = [NSMutableArray array];
+    NSMutableArray<SGKaraokeWord *> *leadSaid = [NSMutableArray array], *behindSaid = [NSMutableArray array];
+    if (line.backing) {   // the source has them apart already; some leave the brackets on
+        if (!partWords(line.backing.words, lead, behind)) return line;
+        SGKaraokeLine *bare = [line copy];
+        bare.backing = lineOf(line.backing, [[lead arrayByAddingObjectsFromArray:behind] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(SGKaraokeWord *a, SGKaraokeWord *b) {
+            return [@(a.start) compare:@(b.start)];
+        }]);
+        return bare;
+    }
+    if (!partWords(line.words, lead, behind)) return line;
+    BOOL said = line.pronunciation.words.count > 0, parted = said && partWords(line.pronunciation.words, leadSaid, behindSaid);
+    SGKaraokeLine *apart = [line copy];
+    if (!lead.count) {
+        apart.words = behind;
+        apart.aside = YES;
+        if (parted && !leadSaid.count) apart.pronunciation = lineOf(line.pronunciation, behindSaid);
+        return apart;
+    }
+    if (said && (!parted || !leadSaid.count)) return line;   // the two are set word under word
+    apart.words = lead;
+    if (said) apart.pronunciation = lineOf(line.pronunciation, leadSaid);
+    SGKaraokeLine *backing = [SGKaraokeLine new];
+    backing.words = behind;
+    backing.timing = line.timing;
+    backing.align = line.align;
+    backing.voice = line.voice;
+    backing.start = line.timing == SGKaraokeTimingWords ? behind.firstObject.start : line.start;
+    backing.end = MAX(backing.start, behind.lastObject.end);
+    if (said) backing.pronunciation = lineOf(line.pronunciation, behindSaid);
+    apart.backing = backing;
+    return apart;
+}
+
+#pragma mark - two voices
 
 void SGKaraokeAlignVoices(NSArray<SGKaraokeLine *> *lines) {
     NSMutableArray<NSString *> *heard = [NSMutableArray array];

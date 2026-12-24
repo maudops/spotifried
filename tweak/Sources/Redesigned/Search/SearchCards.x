@@ -5,6 +5,8 @@
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Search.h"
+#import "Redesigned/Lucid/SGRLucid.h"
+#import "Redesigned/Lucid/LucidPages.h"
 
 // The cards as smoked glass over the page's cover rather than Spotify's solid paint (owner's report 2026-11-23: they
 // looked off on the new background): the card's colour, toned down, glows from the leading corner and fades out by
@@ -204,6 +206,10 @@ static void roundCover(UIView *content) {
 
 static void style(UIView *box) {
     if (!isCategoryCard(box) || SGRDeckTheme()) return;   // Terminal's and Amp's draw over it
+    if (SGRLucidTheme()) {
+        SGRLucidSearchCard(box);
+        return;
+    }
     UIView *content = contentOf(box);
     CAShapeLayer *fill = fillLayerOf(box);
     if (!content || !fill) {

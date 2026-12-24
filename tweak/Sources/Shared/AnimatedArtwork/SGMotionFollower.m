@@ -53,6 +53,7 @@
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     NSString *uri = SGURIString(state.track.URI);
+    if (![uri isEqualToString:_track]) SGTrace(@"motion", @"state %@ (was %@)", uri, _track);
     if (!uri) return;
     NSURL *canvas = SGMotionCanvasIn(state.track.metadata);
     if ([uri isEqualToString:_track]) {
@@ -73,6 +74,8 @@
     NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
     NSDictionary *edit = SGTrackEditFor(uri, metadata[@"album_uri"]);
     NSString *customPath = SGTrackArtworkMotionPath(edit);
+    SGTrace(@"motion", @"walk %@ (album %@): edit %@, custom %@ exists %d", uri, metadata[@"album_uri"], edit, customPath.lastPathComponent,
+            customPath ? [NSFileManager.defaultManager fileExistsAtPath:customPath] : -1);
     if (customPath && [NSFileManager.defaultManager fileExistsAtPath:customPath]) {
         NSURL *customFile = [NSURL fileURLWithPath:customPath];
         _source = @"custom";

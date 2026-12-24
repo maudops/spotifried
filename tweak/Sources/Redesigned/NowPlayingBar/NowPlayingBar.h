@@ -12,6 +12,10 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void);   // the cover's shape, the pro
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius);
 // The artwork on that card in `host`'s coordinates; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
+CGFloat SGRNowPlayingArtworkRadius(void);
+// The small bar in the tab bar's row, when a tap on it has just asked for the player: its picture, and where it and its
+// cover were in `host`. The full card takes its place as the player opens. nil otherwise.
+UIView *SGRNowPlayingPillTapped(UIView *host, CGRect *pill, CGRect *artwork);
 void SGRNowPlayingBarRefresh(void);
 
 // Docks the card into one row with the tab bar's two round buttons (TabBar.x, TabBarMinimize.x). The card is not

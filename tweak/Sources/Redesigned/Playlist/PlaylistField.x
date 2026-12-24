@@ -2,7 +2,9 @@
 #import "Core/Style/SGStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Declutter/Declutter.h"
+#import "Redesigned/Kit/SGRTermPage.h"
 #import "Playlist.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 
 NSString *const SGRPlaylistListIdentifier = @"SPTFreeTierPlaylistTableView";
 
@@ -49,7 +51,13 @@ static SGRArtworkField *fieldIn(UIView *page) {
     UIView *page = ((UIViewController *)self).viewIfLoaded;
     if (!page || page.bounds.size.height < 200) return;
     sgr_playlistRoot = page;
-    SGRRevealHold(page, SGRRevealPage);
+    // Shown as soon as the header is there, 0.1 s after the first pass where the first song takes 0.4 (reveal trace, Mac,
+    // 2026-12-20); the rows come in on their own (PlaylistRows.x). A theme that draws the page whole waits for all of it.
+    BOOL first = !SGRRevealCurtain(page);
+    SGRRevealHold(page, SGRPageDrawn() ? SGRRevealPage : SGRLucidTheme() ? SGRRevealPicture | SGRRevealHeader : SGRRevealPicture | SGRRevealHeader | SGRRevealColor);
+    UIView *curtain = first ? SGRRevealCurtain(page) : nil;
+    UIImage *tapped = curtain && !SGRPageDrawn() && SGRRevealTapped ? SGRRevealTapped() : nil;
+    if (tapped) SGRPlaylistShowTapped(curtain, tapped);
     SGRArtworkField *field = fieldIn(page);
     if (field.superview != page) [page insertSubview:field atIndex:0];
     else if (page.subviews.firstObject != field) [page sendSubviewToBack:field];

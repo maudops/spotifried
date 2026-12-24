@@ -6,6 +6,8 @@
 // take its place at the same size, each weight as the family's nearest face. Read at launch.
 #import <CoreText/CoreText.h>
 #import "Core/SGCore.h"
+#import "Core/SGThemeOptions.h"
+#import "Core/SGUIMode.h"
 #import "Shared/Fonts/Fonts.h"
 
 static SGAppFont sg_font;
@@ -161,6 +163,13 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
 
 %ctor {
     sg_font = SGAppFontChosen();
+    BOOL lucid = sg_font == SGAppFontSpotify && SGRedesignedUI() && [SGThemeNow() isEqualToString:@"Lucid"];
+    if (lucid) {
+        // Lucid's own Font choice (sans, round, wide, serif, mono) reaches Spotify's words too. The mod's are in it
+        // already, so the system font itself is left alone.
+        static const SGAppFont fonts[] = {SGAppFontSystem, SGAppFontRounded, SGAppFontSystem, SGAppFontSerif, SGAppFontMono};
+        sg_font = fonts[MAX(0, MIN(4, SGThemeChoice(@"lucid.font", 0)))];
+    }
     if (sg_font == SGAppFontSpotify) return;
     // A process-wide registration ends with the process, so the file is registered again before any hook
     // runs. A file that is gone (a restored backup, a reinstall) leaves Spotify's font and keeps the choice,
@@ -181,6 +190,6 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
         sg_family = name;
     }
     %init;
-    if (sg_font >= SGAppFontRounded) %init(Designs);
+    if (sg_font >= SGAppFontRounded && !lucid) %init(Designs);
     SGLog(@"fonts: %@ in place of Spotify's", sg_family ?: SGAppFontNames()[sg_font]);
 }

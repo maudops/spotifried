@@ -39,6 +39,12 @@
 #define SGKeyDSPReverbPreset            @"spotifyglass.dsp.reverb.preset"       // SGDSPReverbPresetNames index
 #define SGKeyDSPReverbAmount            @"spotifyglass.dsp.reverb.amount"       // percent of the preset's wet mix
 
+#define SGKeyDSPVocals                  @"spotifyglass.dsp.vocals"
+#define SGKeyDSPVocalsLevel             @"spotifyglass.dsp.vocals.level"        // percent taken away
+
+#define SGKeyDSPBalance                 @"spotifyglass.dsp.balance"
+#define SGKeyDSPBalanceLevel            @"spotifyglass.dsp.balance.level"       // -100 left ... 100 right
+
 #define SGKeyDSPStereoWide              @"spotifyglass.dsp.wide"
 #define SGKeyDSPStereoWideLevel         @"spotifyglass.dsp.wide.level"          // percent, 50 leaving the width as it is
 

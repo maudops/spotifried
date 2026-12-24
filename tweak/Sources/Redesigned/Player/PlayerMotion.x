@@ -33,6 +33,7 @@
 //
 // Spotify's music video (Switch to video) draws in one of three of its units, each told by its video surface
 // as the video comes and goes: while one shows it, the clip goes and the cover comes back, as for Fluid.
+#import "Core/SGThemeOptions.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
@@ -133,6 +134,7 @@ static CGFloat brightEnd(NSData *luminances) {
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)appear:(BOOL)animated then:(void (^)(void))done;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
+- (UIView *)copyAt:(CGSize)size;
 @end
 
 static void refreshLyricsBlurForTrack(NSString *track);
@@ -151,6 +153,7 @@ static void refreshLyricsBlurForTrack(NSString *track);
     UIVisualEffectView *_seamBlur, *_lyricsBlur;
     CGFloat _aspect;
     BOOL _timing;   // the give-up's count is running
+    CMTime _keptAt;   // the time of the frame _still holds
     UIViewPropertyAnimator *_seamBlurAnimator, *_lyricsBlurAnimator;
 }
 
@@ -285,7 +288,69 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
     [CATransaction commit];
 }
 
+// What is drawn, without the video: the poster, or the frame the clip was stopped at once that has been read.
+- (UIView *)copyAt:(CGSize)size {
+    CGFloat height = round(size.width * _aspect);
+    if (_aspect > kCanvasAspect) height = MAX(height, size.height);
+    CGFloat seam = round(height * kFootFrom);
+    UIView *copy = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    copy.clipsToBounds = YES;
+    CALayer *foot = [CALayer layer], *still = [CALayer layer], *dim = [CALayer layer];
+    foot.contents = _foot.contents;
+    foot.contentsRect = _foot.contentsRect;
+    foot.frame = CGRectMake(0, seam, size.width, MAX(0, size.height - seam));
+    still.contents = _still.contents;
+    still.contentsGravity = kCAGravityResizeAspectFill;
+    still.masksToBounds = YES;
+    still.frame = CGRectMake(0, 0, size.width, height);
+    CAGradientLayer *mask = [CAGradientLayer layer];
+    mask.colors = _clipMask.colors;
+    mask.locations = _clipMask.locations;
+    mask.frame = still.bounds;
+    still.mask = mask;
+    dim.backgroundColor = UIColor.blackColor.CGColor;
+    dim.opacity = _dim.opacity;
+    dim.frame = copy.bounds;
+    // The blur under the controls, as the near black it comes to: a live one does not scale with the sheet.
+    CAGradientLayer *controls = [CAGradientLayer layer];
+    CGFloat from = MIN(seam, round(size.height * kBlurByControls)), total = MAX(1, size.height);
+    controls.colors = @[(id)[UIColor colorWithWhite:0.09 alpha:0].CGColor, (id)[UIColor colorWithWhite:0.09 alpha:1].CGColor];
+    controls.locations = @[@(MIN(1, from / total)), @(MIN(1, (from + kBlurRamp) / total))];
+    controls.opacity = (float)blurOpacity(SGRKeyPlayerCanvasBlurOpacity);
+    controls.frame = copy.bounds;
+    for (CALayer *layer in @[foot, still, dim, controls]) [copy.layer addSublayer:layer];
+    [self keepFrameFor:still];
+    return copy;
+}
+
+// The frame the clip stands at, under the clip and on the copy, so that the one gives way to the other unseen.
+- (void)keepFrameFor:(CALayer *)copied {
+    AVPlayerItem *item = _player.currentItem;
+    CMTime at = item.currentTime;
+    if (!item || !CMTIME_IS_NUMERIC(at) || (CMTIME_IS_NUMERIC(_keptAt) && CMTimeCompare(at, _keptAt) == 0)) return;
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:item.asset];
+    generator.appliesPreferredTrackTransform = YES;
+    generator.requestedTimeToleranceBefore = generator.requestedTimeToleranceAfter = kCMTimeZero;
+    __weak SGRPlayerMotionView *weakSelf = self;
+    [generator generateCGImageAsynchronouslyForTime:at completionHandler:^(CGImageRef image, CMTime actual, NSError *error) {
+        if (!image) return;
+        id frame = (__bridge id)image;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRPlayerMotionView *view = weakSelf;
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            copied.contents = frame;
+            if (view) {
+                view->_still.contents = frame;
+                view->_keptAt = at;
+            }
+            [CATransaction commit];
+        });
+    }];
+}
+
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
+    _keptAt = kCMTimeInvalid;
     _aspect = poster.size.height / poster.size.width;
     // A blurred copy of the poster's last rows carries the clip's color below its edge without streaking.
     CGFloat rows = MAX(kFootRows, 1 / MAX(1, poster.size.height * poster.scale));
@@ -536,6 +601,23 @@ BOOL SGRPlayerMotionShowing(void) {
     return sg_motion != nil;
 }
 
+BOOL SGRPlayerPictureFills(void) {
+    return !coverShouldBeShown();
+}
+
+UIView *SGRPlayerPictureCopy(CGSize size) {
+    if (!SGRPlayerPictureFills()) return nil;
+    if (sg_motion) return [sg_motion copyAt:size];
+    NSString *identity = nil;
+    UIImage *cover = SGRNowPlayingArtwork(NULL, &identity);
+    if (!cover) return nil;
+    SGRArtworkField *field = [[SGRArtworkField alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    field.fixedColor = SGRPlayerField().fieldColor;   // the colour before the fill, which takes it over
+    SGRPlayerApplyBackgroundToField(field, SGRPlayerBackground());
+    [field setArtwork:cover identity:identity animated:NO];
+    return field;
+}
+
 // One preview view per file, kept across taps: the Player page tears its background down on every tap, and
 // rebuilding an AVPlayerLooper inside a second is what took the app down (the player's own clip keeps
 // kHandOver between swaps). A file change rebuilds; the old view is paused and unlooped in its dealloc.
@@ -638,7 +720,7 @@ static NSString *currentLyricsBlurTrack(void) {
 
 static void refreshLyricsBlurForTrack(NSString *track) {
     if (!track.length) return;
-    BOOL blurred = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
+    BOOL blurred = (SGRPlayerLyricsOpen() || SGRPlayerQueueOpen()) && lyricsBlurEnabledForTrack(track);
     [sg_motion setBlurred:blurred animated:NO];
     SGRArtworkField *field = SGRPlayerField();
     [field setLyricsBlurred:blurred animated:NO];
@@ -706,7 +788,7 @@ static void show(NSString *track, NSURL *file) {
         SGRPlayerVisualiserUpdate();
         layOut();
         holdField();
-        BOOL blurLyrics = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
+        BOOL blurLyrics = (SGRPlayerLyricsOpen() || SGRPlayerQueueOpen()) && lyricsBlurEnabledForTrack(track);
         [sg_motion setBlurred:blurLyrics animated:NO];
         BOOL animated = seen(sg_motion);
         [motion appear:animated then:^{
@@ -719,7 +801,7 @@ static void show(NSString *track, NSURL *file) {
 
 void SGRPlayerMotionLyricsChanged(void) {
     NSString *track = currentLyricsBlurTrack();
-    BOOL blurred = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
+    BOOL blurred = (SGRPlayerLyricsOpen() || SGRPlayerQueueOpen()) && lyricsBlurEnabledForTrack(track);
     [sg_motion setBlurred:blurred animated:NO];
     SGRArtworkField *field = SGRPlayerField();
     [field setLyricsBlurred:blurred animated:NO];
@@ -744,13 +826,14 @@ static void videoSurface(id unit, BOOL attached) {
 static BOOL beginTrack(NSString *track) {
     sg_track = track;
     sg_begun++;
-    BOOL blurLyrics = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
+    BOOL blurLyrics = (SGRPlayerLyricsOpen() || SGRPlayerQueueOpen()) && lyricsBlurEnabledForTrack(track);
     [sg_motion setBlurred:blurLyrics animated:NO];
     [SGRPlayerField() setLyricsBlurred:blurLyrics animated:NO];
     SGRPlayerVisualiserUpdate();
     refreshLyricsBlurForTrack(track);
     // Read on every track, since the ⋯ menu switches it.
     BOOL wanted = SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && motionAllowed();
+    SGTrace(@"motion", @"player begin %@: background %ld, video %d, allowed %d -> %d", track, (long)SGRPlayerBackground(), videoShowing(), motionAllowed(), wanted);
     if (wanted && [track isEqualToString:sg_shown]) return YES;
     if (!wanted || !seen(sg_motion)) {
         clear(YES);
@@ -779,6 +862,9 @@ void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     if (kind == current) return;
 
     SGSetInt(SGRKeyPlayerBackground, kind);
+    NSMutableDictionary *chosen = [[NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyPlayerBackgroundChosen] mutableCopy] ?: [NSMutableDictionary dictionary];
+    chosen[SGThemeNow() ?: @""] = @(kind);
+    [NSUserDefaults.standardUserDefaults setObject:chosen forKey:SGRKeyPlayerBackgroundChosen];
     SGRArtworkField *field = SGRPlayerField();
     SGRPlayerApplyBackgroundToField(field, kind);
     [field refreshStyleAnimated:YES];
@@ -844,6 +930,7 @@ void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     sg_follower = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *state) {
         return beginTrack(uri);
     } found:^(NSString *uri, NSURL *file) {
+        SGTrace(@"motion", @"player found %@: %@", uri, file.lastPathComponent ?: @"nothing");
         if (file) show(uri, file);
         else clear(YES);
     }];

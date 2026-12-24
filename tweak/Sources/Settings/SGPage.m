@@ -33,6 +33,8 @@ void SGRegisterPages(void) {
     if (!sg_pagesConform) SGLog(@"SPTPageController not found, the mod's pages are presented instead of pushed");
 }
 
+BOOL SGPagesConform(void) { return sg_pagesConform; }
+
 void SGShowPage(UIViewController *owner, UIViewController *page) {
     if (owner.navigationController && sg_pagesConform) [owner.navigationController pushViewController:page animated:YES];
     else [owner presentViewController:[[UINavigationController alloc] initWithRootViewController:page] animated:YES completion:nil];

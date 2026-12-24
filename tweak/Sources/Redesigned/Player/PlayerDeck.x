@@ -7,6 +7,7 @@
 // Spotify's is moved or hidden: its controls stay laid out underneath, and a key fires the one it stands for. Play, skip
 // and seek go to the player itself, as the landscape lyrics' do (PlayerLandscape.x). Only songs get it: a podcast or an
 // ad has other controls, and shows the redesign's usual player.
+#import "Redesigned/Kit/SGRCoverMotion.h"
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Core/SGThemeOptions.h"
@@ -447,7 +448,11 @@ static __weak SGRPlayerDeck *sg_deck;
     UIColor *white = UIColor.whiteColor, *on = sg_lime;
 
     _close = [self keyNamed:@"Close" image:glyph(kDown, 24, 3) color:white tap:^(SGRPlayerDeck *deck) { SGRDeckPress(deck.superview, @"now-playing-minimize-button"); }];
-    _more = [self keyNamed:@"More" image:glyph(kMore, 24, 0) color:white tap:^(SGRPlayerDeck *deck) { SGRDeckPress(deck.superview, @"Context menu"); }];
+    _more = [self keyNamed:@"More" image:glyph(kMore, 24, 0) color:white tap:^(SGRPlayerDeck *deck) {
+        // the player's ⋯ menu (PlayerMenu.x) and not Spotify's song menu: it takes over a menu opened from the player
+        SGRPlayerMenuComesFrom(deck->_more);
+        SGRDeckPress(deck.superview, @"Context menu");
+    }];
     _bar = [SGRDeckBar new];
     SGForEachView(_bar, ^(UIView *view) { if ([view isKindOfClass:UILabel.class]) view.accessibilityIdentifier = @"SGR.Deck.Name"; });
     [self addSubview:_bar];
@@ -480,6 +485,10 @@ static __weak SGRPlayerDeck *sg_deck;
     _cover.clipsToBounds = YES;
     _cover.isAccessibilityElement = YES;
     _cover.accessibilityLabel = @"Cover art";
+    // the moving artwork over the cover while the background style is Animated (Kit/SGRCoverMotion.h)
+    SGRCoverMotionView *motion = [[SGRCoverMotionView alloc] initWithFrame:_cover.bounds];
+    motion.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [_cover addSubview:motion];
     [_stage addSubview:_cover];
     for (NSNumber *direction in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped:)];

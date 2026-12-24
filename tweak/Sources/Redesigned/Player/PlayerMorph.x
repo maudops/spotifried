@@ -23,6 +23,10 @@
 //
 // Skipped on a regular width (Spotify's iPad branch), with Reduce Motion on, or while the bar has no
 // card (hidden, not styled yet): Spotify's own transition then runs untouched.
+#import "PlayerGrow.h"
+#import "Redesigned/Lucid/LucidStage.h"
+#import "PlayerPull.h"
+#import "Redesigned/Kit/SGRApple.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -90,6 +94,7 @@ static CGFloat screenRadius(void) {
     CGFloat _cardRadius, _spotifyAlpha;
     CGColorRef _overlayColor;
     BOOL _coverHidden;
+    UIView *_rest;   // Apple Music, a drag down: the bar as it will be, which the player fades into at the end of the way
     BOOL _follows;   // 9.1.90: Spotify animates the player's frame and alpha, which the morph then only reads
 }
 
@@ -115,6 +120,23 @@ static CGFloat screenRadius(void) {
     UIView *overlay = _overlay;
     overlay.layer.backgroundColor = (SGRPlayerField().fieldColor ?: UIColor.blackColor).CGColor;
     if (_cover) [overlay addSubview:_cover];
+}
+
+- (void)fadesIntoBar {
+    UIView *container = _container, *overlay = _overlay;
+    UIImage *image = [_bar isKindOfClass:UIImageView.class] ? ((UIImageView *)_bar).image : nil;
+    UIView *picture = image ? [[UIImageView alloc] initWithImage:image] : [_bar snapshotViewAfterScreenUpdates:NO];
+    if (!picture || overlay.superview != container) return;
+    _rest = [[UIView alloc] initWithFrame:_card];
+    _rest.userInteractionEnabled = NO;
+    _rest.clipsToBounds = YES;
+    _rest.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+    _rest.layer.cornerRadius = _cardRadius;
+    _rest.layer.cornerCurve = kCACornerCurveContinuous;
+    // Spotify's bar is the width of the screen and the card lies in its top, kept at its own place in it
+    picture.frame = CGRectMake(-_card.origin.x, _bar.bounds.size.height > _card.size.height ? -(_barArtwork.origin.y - _card.origin.y - 8) : 0, _bar.bounds.size.width, _bar.bounds.size.height);
+    [_rest addSubview:picture];
+    [container insertSubview:_rest belowSubview:overlay];
 }
 
 - (instancetype)initWithContainer:(UIView *)container overlay:(UIView *)overlay bar:(UIView *)bar barRest:(CGRect)barRest {
@@ -180,6 +202,9 @@ static CGFloat screenRadius(void) {
     }
     CGRect full = container.bounds;
     CGRect sheet = lerpRect(_card, full, t);
+    // A drag moves the player a frame before this hears of it, so the bottom edge shook over the tab bar (filmed
+    // 2026-12-18): it stays under the screen's until the last part of the way, and then comes up to the bar's.
+    if (_rest) sheet.size.height = lerp(CGRectGetMaxY(_card), CGRectGetMaxY(full) + 40, ramp(0, 0.4, t)) - sheet.origin.y;
     CGFloat radius = lerp(_cardRadius, screenRadius(), t);
     CGFloat scale = full.size.width > 0 ? sheet.size.width / full.size.width : 1;
     // The player's top goes to the sheet's: a mask clips nothing above the layer's bounds, so content
@@ -198,6 +223,8 @@ static CGFloat screenRadius(void) {
         overlay.layer.sublayerTransform = CATransform3DIdentity;
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
         CGRect coverInPlayer = SGRPlayerCoverFrameIn(overlay);
+        // A player whose picture fills the screen has no cover to fly to: the bar's stays on the bar and gives way.
+        BOOL stays = !SGRPlayerDeckNow().on && SGRPlayerPictureFills();
 
         overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
         self->_mask.frame = CGRectMake(target.x, target.y, sheet.size.width, sheet.size.height);
@@ -206,7 +233,8 @@ static CGFloat screenRadius(void) {
         else {
             // Following 9.2.2: Spotify fades the player in over its whole slide; it stays whole instead.
             dropOpacityAnimations(overlay.layer);
-            if (overlay.alpha != 1) overlay.alpha = 1;
+            CGFloat alpha = self->_rest ? ramp(0.01, 0.2, t) : 1;
+            if (overlay.alpha != alpha) overlay.alpha = alpha;
         }
 
         self->_sheet.frame = sheet;
@@ -226,7 +254,7 @@ static CGFloat screenRadius(void) {
             // Worked out relative to the sheet, so the cover stays on it the whole way rather than
             // heading for where the player's cover is while that is still below the screen.
             CGRect from = CGRectOffset(self->_barArtwork, -self->_card.origin.x, -self->_card.origin.y);
-            if (CGRectIsNull(coverInPlayer)) {
+            if (CGRectIsNull(coverInPlayer) && !stays) {
                 self->_cover.hidden = YES;
             } else {
                 CGRect to = CGRectMake(middle.x + scale * (coverInPlayer.origin.x - middle.x) + shift.x + origin.x,
@@ -234,14 +262,14 @@ static CGFloat screenRadius(void) {
                                        coverInPlayer.size.width * scale, coverInPlayer.size.height * scale);
                 self->_cover.hidden = NO;
                 // The first open lays the cover out mid-way, so it is hidden once it is there.
-                if (!self->_coverHidden) {
+                if (!self->_coverHidden && !stays) {
                     SGRPlayerSetCoverHidden(YES);
                     self->_coverHidden = YES;
                 }
                 to = CGRectOffset(to, -sheet.origin.x, -sheet.origin.y);
-                CGRect frame = CGRectOffset(lerpRect(from, to, t), sheet.origin.x, sheet.origin.y);
+                CGRect frame = CGRectOffset(stays ? from : lerpRect(from, to, t), sheet.origin.x, sheet.origin.y);
                 // The cover's corners are drawn under its paused shrink too.
-                CGFloat corner = lerp(from.size.width / 2, SGRPlayerDeckNow().on ? 0 : SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
+                CGFloat corner = lerp(SGRAppleTheme() ? SGRNowPlayingArtworkRadius() : from.size.width / 2, SGRPlayerDeckNow().on ? 0 : SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
                 if (self->_follows && scale > 0) {
                     // Inside the player: from the container to the player's space, then back through the content's
                     // transform (q' = middle + scale * (q - middle) + shift).
@@ -252,9 +280,8 @@ static CGFloat screenRadius(void) {
                 }
                 self->_cover.frame = frame;
                 self->_cover.layer.cornerRadius = corner;
-                // Over an animated artwork the player's cover is hidden: the flown one fades out on the
-                // way there instead of landing on an empty slot.
-                self->_cover.alpha = SGRPlayerMotionShowing() ? 1 - ramp(0.6, 1, t) : 1;
+                if (stays) self->_cover.layer.cornerRadius = SGRAppleTheme() ? SGRNowPlayingArtworkRadius() : from.size.width / 2;
+                self->_cover.alpha = stays ? 1 - ramp(0.03, 0.25, t) : 1;
             }
         }
     }];
@@ -268,7 +295,8 @@ static CGFloat screenRadius(void) {
     overlay.layer.sublayerTransform = CATransform3DIdentity;
     if (overlay.layer.mask == _mask) overlay.layer.mask = nil;
     if (!_follows) overlay.alpha = _spotifyAlpha;
-    else overlay.alpha = 1;
+    else overlay.alpha = _rest && CGRectGetMinY((overlay.layer.presentationLayer ?: overlay.layer).frame) > self.restY / 2 ? 0 : 1;
+    [_rest removeFromSuperview];
     if (overlay && !_follows) overlay.frame = _spotifyFrame;
     // The bar's stand-in comes back only with the player down: shown with the player up, it stood over the player's
     // bottom for the frames before Spotify took it away.
@@ -328,6 +356,8 @@ static SGRPlayerMorph *morphFor(SPTBarOverlayPresentationTransition *transition,
 // transition is no longer interactive and the player has no animation left and holds still a few frames.
 static const CFTimeInterval kGiveUp = 0.9;   // UIKit's presentation runs about 0.5 s
 static const float kCloseSpeed = 1.5;         // how much faster than Spotify's a close it runs on its own plays
+// Apple Music's, let go of by a finger, at Spotify's own pace: at half as fast again the last half of the way was 8 frames.
+static float closeSpeed(void) { return SGRAppleTheme() ? 1 : kCloseSpeed; }
 
 @interface SGRMorphFollower : NSObject
 @property (nonatomic, strong) SGRPlayerMorph *morph;
@@ -344,7 +374,7 @@ static const float kCloseSpeed = 1.5;         // how much faster than Spotify's 
 // The container's clock runs at kCloseSpeed from now on, continuing from where its animations are.
 static void runFaster(CALayer *layer) {
     CFTimeInterval now = CACurrentMediaTime(), local = [layer convertTime:now fromLayer:nil];
-    layer.speed = kCloseSpeed;
+    layer.speed = closeSpeed();
     layer.beginTime = layer.superlayer ? [layer.superlayer convertTime:now fromLayer:nil] : now;
     layer.timeOffset = local;
 }
@@ -411,6 +441,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") barRest:CGRectZero];
     if (!morph) return;
     [morph follow];
+    if (SGRAppleTheme() && !to.isBeingPresented) [morph fadesIntoBar];
     ((UIView *)ivarOf(transition, "tabBarSnapshotView")).alpha = 0;
     SGRMorphFollower *follower = [SGRMorphFollower new];
     follower.morph = morph;
@@ -437,12 +468,21 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
 
 %hook _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition
 - (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    if (SGRLucidTakesTransition(self, context)) {   // Lucid's card is its bar and its player, and moves by itself
+        %orig;
+        return;
+    }
+    SGRPlayerGrow *grow = [SGRPlayerGrow beginWithTransition:self context:context];   // Apple Music's, on a tap
     %orig;
-    followTransition(self, context);
+    if (grow) [grow joined];
+    else if (!context.isInteractive) followTransition(self, context);   // a swipe's: below
+
 }
 - (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
+    BOOL lucid = SGRLucidTakesTransition(self, context);
     %orig;
-    followTransition(self, context);
+    if (lucid) return;
+    if (![SGRPlayerPull beginWithTransition:self context:context]) followTransition(self, context);
 }
 %end
 

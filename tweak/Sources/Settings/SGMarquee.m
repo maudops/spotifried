@@ -8,6 +8,7 @@ static NSString *const kScroll = @"sg.marquee";
 @implementation SGMarqueeLabel {
     UILabel *_label;
     CAGradientLayer *_fade;
+    CGFloat _edge;
     CGFloat _scrolled;   // how far the running animation travels, 0 while still
 }
 
@@ -80,15 +81,18 @@ static NSString *const kScroll = @"sg.marquee";
     if (scrolls) {
         _fade.frame = self.bounds;
         CGFloat edge = MIN(kFade / size.width, 0.2);
-        // The trailing edge fades, where the text runs on; its start stays crisp at rest.
-        _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
-        _fade.locations = @[@0, @(1 - edge), @1];
+        // The trailing edge fades, where the text runs on; its start stays crisp at rest and fades too while it is away
+        // (2026-12-21: a hard cut at the left while it moved).
+        _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+        _fade.locations = @[@0, @0, @(1 - edge), @1];
+        _edge = edge;
     }
 
     CGFloat travel = scrolls ? overflow + kFade : 0;
     if (travel == _scrolled && [_label.layer animationForKey:kScroll]) return;
     _scrolled = travel;
     [_label.layer removeAnimationForKey:kScroll];
+    [_fade removeAnimationForKey:kScroll];
     if (!scrolls) return;
     CFTimeInterval glide = travel / kSpeed, total = 2 * (kRest + glide);
     CAKeyframeAnimation *scroll = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
@@ -105,6 +109,16 @@ static NSString *const kScroll = @"sg.marquee";
     // A text's glide needs no more than the display's base rate.
     if (@available(iOS 15.0, *)) scroll.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
     [_label.layer addAnimation:scroll forKey:kScroll];
+    CAKeyframeAnimation *lead = [CAKeyframeAnimation animationWithKeyPath:@"locations"];
+    NSArray *still = @[@0, @0, @(1 - _edge), @1], *away = @[@0, @(_edge), @(1 - _edge), @1];
+    lead.values = @[still, still, away, away, still];
+    lead.keyTimes = scroll.keyTimes;
+    CAMediaTimingFunction *quick = [CAMediaTimingFunction functionWithControlPoints:0.2 :0 :0.2 :1];
+    lead.timingFunctions = @[scroll.timingFunctions[0], quick, scroll.timingFunctions[2], [CAMediaTimingFunction functionWithControlPoints:0.8 :0 :0.8 :1]];
+    lead.duration = total;
+    lead.repeatCount = HUGE_VALF;
+    if (@available(iOS 15.0, *)) lead.preferredFrameRateRange = scroll.preferredFrameRateRange;
+    [_fade addAnimation:lead forKey:kScroll];
 }
 
 @end

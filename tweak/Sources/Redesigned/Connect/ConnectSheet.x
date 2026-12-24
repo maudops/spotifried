@@ -21,6 +21,8 @@
 #import "Redesigned/Kit/SGRDeck.h"
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Pod/Pod.h"
+#import "Redesigned/Kit/SGRBridges.h"
+#import "Redesigned/Lucid/SGRLucid.h"
 
 typedef NS_ENUM(NSInteger, SGRConnectLook) { SGRConnectNone, SGRConnectAmp, SGRConnectTerm, SGRConnectLucid, SGRConnectApple, SGRConnectPod };
 
@@ -106,11 +108,22 @@ static SGRConnectModel *sgrRead(UIView *sheet, UIView *canvas) {
         if (list && CGRectGetMinY(node.frame) < CGRectGetMinY(m.list)) [above addObject:node];
     }
     // above the list: the title, then the device that plays, its badge (short) and what it plays
+    // by place, not in the order they were built: that one had the badge before the name once (trace 2026-12-20)
+    [above sortUsingComparator:^NSComparisonResult(SGRConnectNode *a, SGRConnectNode *b) {
+        CGFloat by = a.frame.origin.y - b.frame.origin.y;
+        if (fabs(by) < 1) by = a.frame.origin.x - b.frame.origin.x;
+        return by < 0 ? NSOrderedAscending : by > 0 ? NSOrderedDescending : NSOrderedSame;
+    }];
     for (SGRConnectNode *node in above) {
         if (!m.title) m.title = node;
         else if (!m.name) m.name = node;
         else if (node.frame.size.height <= 16 && !m.badge) m.badge = node;
         else if (!m.detail) m.detail = node;
+    }
+    // "No devices found on this network.": the row of the device that left is still among the elements, under the sentence
+    for (NSDictionary *row in m.rows) if ([row[@"kind"] isEqualToString:@"heading"] && [row[@"text"] hasPrefix:@"No devices found"]) {
+        [m.rows filterUsingPredicate:[NSPredicate predicateWithFormat:@"kind != 'device'"]];
+        break;
     }
     // a row is its cell's whole height
     NSArray<UICollectionViewCell *> *cells = list.visibleCells;
@@ -392,48 +405,36 @@ static void drawTerm(CGSize size, SGRConnectModel *m) {
 
 #pragma mark Lucid: glass, the song's colour
 
-static UIFont *roundFont(CGFloat size, UIFontWeight weight) {
-    UIFont *f = [UIFont systemFontOfSize:size weight:weight];
-    UIFontDescriptor *d = [f.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    return SGStyleLaunchFont(@"Label", d ? [UIFont fontWithDescriptor:d size:size] : f);
-}
+static UIImage *sgr_lucidLight;   // the playing song's, asked for as the sheet comes
 
 static void drawLucid(CGSize size, SGRConnectModel *m) {
-    UIColor *accent = SGRAccentColor() ?: sgrHex(0x7EBFE5);
-    UIColor *clear = [UIColor colorWithWhite:1 alpha:0.07], *rim = [UIColor colorWithWhite:1 alpha:0.18], *sec = sgrHex(0xC9C9D1);
-    // the sheet: a dark glass with the song's colour in it
-    sgrFill(CGRectMake(0, 0, size.width, size.height), sgrHex(0x10161E));
+    UIColor *quiet = [UIColor colorWithWhite:1 alpha:0.6], *hair = [UIColor colorWithWhite:1 alpha:0.14];
+    CGRect all = CGRectMake(0, 0, size.width, size.height);
+    CGFloat side = 24;
+    sgrFill(all, sgrHex(0x0B0B0D));
+    [sgr_lucidLight drawInRect:CGRectMake(0, 0, size.width, MAX(size.height, size.width * 2))];
+    [[UIColor colorWithWhite:0 alpha:0.28] setFill];
+    UIRectFillUsingBlendMode(all, kCGBlendModeNormal);
+    sgrRound(CGRectMake(size.width / 2 - 15, 8, 30, 3.5), 1.75, [UIColor colorWithWhite:1 alpha:0.5], nil);
+    // The concept of 2026-12-21 (docs/concepts/lucid/sheets.html): "Playing on", the device that plays drawn as a device
+    // with the song under it and a lit dot, the others below, Jam and AirPlay as quiet words at the foot.
+    if (m.title) sgrText(@"Playing on", CGRectMake(side, m.title.frame.origin.y - 6, size.width - 2 * side, m.title.frame.size.height + 12), SGRLucidTitleFont(25), UIColor.whiteColor, NSTextAlignmentLeft, 0);
     CGContextRef c = UIGraphicsGetCurrentContext();
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    NSArray *colours = @[(id)[accent colorWithAlphaComponent:0.22].CGColor, (id)[accent colorWithAlphaComponent:0].CGColor];
-    CGGradientRef g = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colours, NULL);
-    CGContextDrawRadialGradient(c, g, CGPointMake(size.width * 0.2, 60), 0, CGPointMake(size.width * 0.2, 60), size.width, 0);
-    CGGradientRelease(g);
-    CGColorSpaceRelease(space);
-    sgrRound(CGRectMake(size.width / 2 - 18, 6, 36, 5), 2.5, [UIColor colorWithWhite:1 alpha:0.35], nil);
-    if (m.title) sgrText(m.title.text, CGRectMake(24, m.title.frame.origin.y - 6, size.width - 48, m.title.frame.size.height + 12), roundFont(32, UIFontWeightSemibold), UIColor.whiteColor, NSTextAlignmentLeft, -0.5);
     if (m.name) {
         CGFloat top = CGRectGetMinY(m.name.frame) - 14, bottom = CGRectGetMaxY((m.detail ?: m.name).frame) + 14;
-        CGRect card = CGRectMake(12, top, size.width - 24, bottom - top);
-        sgrRound(card, 26, [accent colorWithAlphaComponent:0.16], rim);
-        CGContextSaveGState(c);
-        [[UIBezierPath bezierPathWithRoundedRect:card cornerRadius:26] addClip];
-        sgrFill(CGRectMake(card.origin.x, card.origin.y, card.size.width * 0.58, card.size.height), [accent colorWithAlphaComponent:0.28]);
+        sgrSymbol(sgrDeviceSymbol(m.name.text), CGRectMake(side, top, 26, bottom - top), 20, UIColor.whiteColor);
+        CGFloat x = side + 42, room = size.width - x - side - 36;
+        UIFont *big = SGRLucidFont(18, UIFontWeightSemibold);
+        sgrText(m.name.text, CGRectMake(x, m.name.frame.origin.y - 2, room, m.name.frame.size.height + 4), big, UIColor.whiteColor, NSTextAlignmentLeft, 0);
+        if (m.detail) sgrText(m.detail.text, CGRectMake(x, m.detail.frame.origin.y, room, m.detail.frame.size.height), SGRLucidFont(14.5, UIFontWeightMedium), quiet, NSTextAlignmentLeft, 0);
+        if (m.badge) sgrText(m.badge.text, CGRectMake(x + MIN(sgrWidth(m.name.text, big, 0), room - 70) + 8, m.name.frame.origin.y - 2, 70, m.name.frame.size.height + 4), SGRLucidFont(12, UIFontWeightMedium), quiet, NSTextAlignmentLeft, 0);
+        CGContextSaveGState(c);   // the lit dot: this one plays
+        CGContextSetShadowWithColor(c, CGSizeZero, 8, UIColor.whiteColor.CGColor);
+        [UIColor.whiteColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(size.width - side - 12, (top + bottom) / 2 - 4, 8, 8)] fill];
         CGContextRestoreGState(c);
-        CGFloat side = MIN(68, card.size.height - 20);
-        sgrCover(CGRectMake(card.origin.x + 12, CGRectGetMidY(card) - side / 2, side, side), 16, accent);
-        CGFloat x = card.origin.x + 24 + side;
-        sgrText(m.name.text, CGRectMake(x, m.name.frame.origin.y - 2, size.width - x - 70, m.name.frame.size.height + 4), roundFont(22, UIFontWeightSemibold), UIColor.whiteColor, NSTextAlignmentLeft, 0);
-        if (m.detail) sgrText(m.detail.text, CGRectMake(x, m.detail.frame.origin.y, size.width - x - 70, m.detail.frame.size.height), roundFont(15, UIFontWeightMedium), sec, NSTextAlignmentLeft, 0);
-        if (m.badge) {
-            UIFont *f = roundFont(11, UIFontWeightSemibold);
-            CGFloat w = sgrWidth(m.badge.text, f, 0) + 16;
-            CGFloat bx = x + MIN(sgrWidth(m.name.text, roundFont(22, UIFontWeightSemibold), 0), size.width - x - 140) + 10;
-            CGRect b = CGRectMake(bx, CGRectGetMidY(m.name.frame) - 9, w, 18);
-            sgrRound(b, 9, [UIColor colorWithWhite:1 alpha:0.16], nil);
-            sgrText(m.badge.text, b, f, UIColor.whiteColor, NSTextAlignmentCenter, 0);
-        }
-        sgrSymbol(@"iphone", CGRectMake(CGRectGetMaxX(card) - 54, card.origin.y, 40, card.size.height), 26, accent);
+        [hair setFill];
+        UIRectFillUsingBlendMode(CGRectMake(side, bottom - 0.5, size.width - 2 * side, 0.5), kCGBlendModeNormal);
     }
     CGContextSaveGState(c);
     if (!CGRectIsEmpty(m.list)) CGContextClipToRect(c, m.list);
@@ -441,36 +442,26 @@ static void drawLucid(CGSize size, SGRConnectModel *m) {
         CGRect r = [row[@"row"] CGRectValue];
         NSString *kind = row[@"kind"];
         if ([kind isEqualToString:@"heading"]) {
-            sgrText(row[@"text"], CGRectMake(28, r.origin.y, size.width - 56, r.size.height), roundFont(13, UIFontWeightMedium), sec, NSTextAlignmentLeft, 0);
+            sgrText(row[@"text"], CGRectMake(side, r.origin.y, size.width - 2 * side, r.size.height), SGRLucidFont(14, UIFontWeightMedium), quiet, NSTextAlignmentLeft, 0);
             continue;
         }
-        CGRect pill = CGRectMake(12, CGRectGetMidY(r) - 26, size.width - 24, 52);
-        sgrRound(pill, 26, clear, rim);
         BOOL message = [kind isEqualToString:@"message"];
-        sgrSymbol(message ? @"hifispeaker.2.fill" : sgrDeviceSymbol(row[@"text"]), CGRectMake(pill.origin.x + 12, pill.origin.y, 32, 52), 15, UIColor.whiteColor);
-        sgrText(row[@"text"], CGRectMake(pill.origin.x + 50, pill.origin.y, pill.size.width - 100, 52), roundFont(17, UIFontWeightMedium), UIColor.whiteColor, NSTextAlignmentLeft, 0);
-        if (message) sgrSymbol(@"chevron.down", CGRectMake(CGRectGetMaxX(pill) - 44, pill.origin.y, 30, 52), 13, UIColor.whiteColor);
-        else if (row[@"more"]) sgrSymbol(@"ellipsis", CGRectMake(CGRectGetMaxX(pill) - 46, pill.origin.y, 30, 52), 15, UIColor.whiteColor);
+        sgrSymbol(message ? @"hifispeaker.2" : sgrDeviceSymbol(row[@"text"]), CGRectMake(side, r.origin.y, 26, r.size.height), 18, UIColor.whiteColor);
+        sgrText(row[@"text"], CGRectMake(side + 42, r.origin.y, size.width - 2 * side - 82, r.size.height), SGRLucidFont(17, UIFontWeightMedium), UIColor.whiteColor, NSTextAlignmentLeft, 0);
+        if (message) sgrSymbol(@"chevron.down", CGRectMake(size.width - side - 24, r.origin.y, 24, r.size.height), 13, quiet);
+        else if (row[@"more"]) sgrSymbol(@"ellipsis", CGRectMake(size.width - side - 24, r.origin.y, 24, r.size.height), 15, quiet);
+        [hair setFill];
+        UIRectFillUsingBlendMode(CGRectMake(side + 42, CGRectGetMaxY(r) - 0.5, size.width - 2 * side - 42, 0.5), kCGBlendModeNormal);
     }
     CGContextRestoreGState(c);
-    for (NSArray *k in @[@[m.jam ?: NSNull.null, @"person.2.fill"], @[m.bluetooth ?: NSNull.null, @"airplayaudio"]]) {
+    for (NSArray *k in @[@[m.jam ?: NSNull.null, @"person.2"], @[m.bluetooth ?: NSNull.null, @"airplayaudio"]]) {
         if (![k[0] isKindOfClass:SGRConnectNode.class]) continue;
         SGRConnectNode *n = k[0];
-        CGRect r = CGRectInset(sgrKey(n), 0, 0);
-        sgrRound(r, r.size.height / 2, clear, rim);
-        NSString *label = n == m.jam ? @"Start a Jam" : @"Bluetooth & AirPlay";
-        UIFont *f = roundFont(15, UIFontWeightMedium);
-        CGFloat w = sgrWidth(label, f, 0) + 26;
-        CGFloat x = round(CGRectGetMidX(r) - MIN(w, r.size.width - 16) / 2);
-        sgrSymbol(k[1], CGRectMake(x, r.origin.y, 20, r.size.height), 14, UIColor.whiteColor);
-        sgrText(label, CGRectMake(x + 26, r.origin.y, r.size.width - (x - r.origin.x) - 30, r.size.height), f, UIColor.whiteColor, NSTextAlignmentLeft, 0);
-        if (n == m.jam && m.jamPremium) {
-            UIFont *pf = roundFont(11, UIFontWeightSemibold);
-            CGFloat pw = sgrWidth(@"Premium", pf, 0) + 18;
-            CGRect p = CGRectMake(r.origin.x + 10, r.origin.y - 26, pw, 20);
-            sgrRound(p, 10, accent, nil);
-            sgrText(@"Premium", p, pf, UIColor.blackColor, NSTextAlignmentCenter, 0);
-        }
+        CGRect r = sgrKey(n);
+        NSString *label = n == m.jam ? (m.jamPremium ? @"Start a Jam \u00B7 Premium" : @"Start a Jam") : @"Bluetooth and AirPlay";
+        UIFont *f = SGRLucidFont(15, UIFontWeightMedium);
+        CGFloat w = MIN(sgrWidth(label, f, 0) + 2, size.width / 2 - 12), x = round(MAX(12, MIN(size.width - 12 - w, CGRectGetMidX(r) - w / 2)));   // over Spotify's own key, which takes the touch
+        sgrText(label, CGRectMake(x, r.origin.y, w, r.size.height), f, quiet, NSTextAlignmentCenter, 0);
     }
 }
 
@@ -671,6 +662,11 @@ static void sgrAccessibility(BOOL on) {
 @property (nonatomic) BOOL holdsAccessibility;
 @end
 
+// What stays the same from one opening to the next (title, device, Jam, AirPlay), drawn until SwiftUI has built its elements:
+// those come a moment after accessibility is turned on. Not the song and not the devices, which may have changed.
+static SGRConnectModel *sgr_last;
+static CGSize sgr_lastSize;
+
 @implementation SGRConnectOverlay
 - (void)start {
     if (!self.holdsAccessibility) { self.holdsAccessibility = YES; sgrAccessibility(YES); }
@@ -692,14 +688,35 @@ static void sgrAccessibility(BOOL on) {
         };
     }
     if (self.canvas.superview != sheet || sheet.subviews.lastObject != self.canvas) [sheet addSubview:self.canvas];
+    UIImage *playing = sgr_connectLook == SGRConnectLucid ? SGRNowPlayingArtwork(NULL, NULL) : nil;
+    if (playing) {
+        __weak SGRTermCanvas *canvas = self.canvas;
+        SGRLucidLight(playing, ^(UIImage *light) {
+            sgr_lucidLight = light;
+            [canvas setNeedsDisplay];
+        });
+    }
     self.canvas.frame = sheet.bounds;
     self.canvas.alpha = 1;
+    if (!self.model && sgr_last && CGSizeEqualToSize(sgr_lastSize, sheet.bounds.size)) { self.model = sgr_last; [self.canvas setNeedsDisplay]; }
     self.began = CACurrentMediaTime();
     [self.timer invalidate];
     // ponytail: a 0.2 s look at the sheet's nodes; a scroll of the list redraws at that pace. Hook the list's layout if it shows.
     __weak SGRConnectOverlay *weak = self;
-    self.timer = [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [weak refresh]; }];
+    self.timer = [NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *t) { [weak refresh]; }];
+    [NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];
     [self refresh];
+    [self soon];
+}
+
+// Until the first elements are there, every other frame.
+- (void)soon {
+    if (self.signature || !self.timer || CACurrentMediaTime() - self.began > 2) return;
+    __weak SGRConnectOverlay *weak = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.033 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!weak.signature && weak.timer) [weak refresh];
+        [weak soon];
+    });
 }
 
 - (void)refresh {
@@ -717,8 +734,20 @@ static void sgrAccessibility(BOOL on) {
     self.canvas.alpha = 1;
     NSString *signature = sgrSignature(m);
     if ([signature isEqualToString:self.signature ?: @""]) return;
-    SGTrace(@"connect", @"nodes %@", signature);
+    SGTrace(@"connect", @"nodes %.2f s after the cover: %@", CACurrentMediaTime() - self.began, signature);
+    if (!self.signature) {
+        CATransition *fade = [CATransition animation];   // the words come in, not jump in
+        fade.duration = 0.18;
+        [self.canvas.layer addAnimation:fade forKey:@"sgr.words"];
+    }
     self.signature = signature;
+    if (m.title && m.name) {
+        sgr_last = [SGRConnectModel new];
+        sgr_last.title = m.title; sgr_last.name = m.name; sgr_last.badge = m.badge;
+        sgr_last.jam = m.jam; sgr_last.bluetooth = m.bluetooth; sgr_last.jamPremium = m.jamPremium; sgr_last.list = m.list;
+        sgr_last.rows = [NSMutableArray array];
+        sgr_lastSize = sheet.bounds.size;
+    }
     self.model = m;
     [self.canvas setNeedsDisplay];
 }
@@ -736,7 +765,32 @@ static void sgrAccessibility(BOOL on) {
 }
 @end
 
+static UIViewController *sgrPresented(UIViewController *c) {
+    while (c.parentViewController) c = c.parentViewController;
+    return c;
+}
+
 static char kOverlayKey;
+BOOL SGRConnectWarming;
+
+// Built ahead (SGRConnectWarming): its first layout, the costly part, is done by now; nothing of it is seen, and it goes.
+static BOOL sgrWarmed(UIViewController *picker) {
+    if (!SGRConnectWarming) return NO;
+    UIViewController *sheet = sgrPresented(picker);
+    UIView *room = sheet.presentationController.containerView ?: sheet.view.superview;
+    room.alpha = 0;
+    room.userInteractionEnabled = NO;
+    static BOOL going;
+    if (going) return YES;
+    going = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [sheet.presentingViewController dismissViewControllerAnimated:NO completion:^{
+            going = NO;
+            SGTrace(@"connect", @"built ahead and put away");
+        }];
+    });
+    return YES;
+}
 
 static UIView *sgrSheetOf(UIViewController *picker) {
     UIView *v = picker.viewIfLoaded;
@@ -744,16 +798,14 @@ static UIView *sgrSheetOf(UIViewController *picker) {
     return v;
 }
 
-static UIViewController *sgrPresented(UIViewController *c) {
-    while (c.parentViewController) c = c.parentViewController;
-    return c;
-}
 
 %hook _TtC26Connect_DevicePickerUIImpl26DevicePickerViewController
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    if (sgrWarmed((UIViewController *)self)) return;
     UIView *sheet = sgrSheetOf((UIViewController *)self);
+    SGTrace(@"connect", @"will appear: sheet %@, view in %@, window %@, parent %@", sheet ? @"found" : @"not found", NSStringFromClass(((UIViewController *)self).viewIfLoaded.superview.class), ((UIViewController *)self).viewIfLoaded.window ? @"yes" : @"no", NSStringFromClass(((UIViewController *)self).parentViewController.class));
     if (!sheet) return;
     SGRConnectOverlay *o = objc_getAssociatedObject(self, &kOverlayKey);
     if (!o) {
@@ -764,10 +816,29 @@ static UIViewController *sgrPresented(UIViewController *c) {
     [o start];
 }
 
+// viewWillAppear comes before the page is in its sheet (trace, Mac, 2026-12-20: in no window, covered 0.6 s late, after the
+// sheet had come up). This one comes with it in, before its first frame.
+- (void)viewIsAppearing:(BOOL)animated {
+    %orig;
+    if (sgrWarmed((UIViewController *)self)) return;
+    UIView *sheet = sgrSheetOf((UIViewController *)self);
+    SGTrace(@"connect", @"is appearing: sheet %@", sheet ? @"found" : @"not found");
+    if (!sheet) return;
+    SGRConnectOverlay *o = objc_getAssociatedObject(self, &kOverlayKey);
+    if (!o) {
+        o = [SGRConnectOverlay new];
+        objc_setAssociatedObject(self, &kOverlayKey, o, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    o.sheet = sheet;
+    if (!o.timer) [o start];
+}
+
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    if (sgrWarmed((UIViewController *)self)) return;
     SGRConnectOverlay *o = objc_getAssociatedObject(self, &kOverlayKey);
     UIView *sheet = sgrSheetOf((UIViewController *)self);
+    SGTrace(@"connect", @"did appear: sheet %@, %@", sheet ? @"found" : @"not found", o ? @"covered already" : @"first covered now");
     if (!sheet) return;
     if (!o) {
         o = [SGRConnectOverlay new];
