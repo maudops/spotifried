@@ -132,6 +132,8 @@ UIImage *SGRLucidRim(CGFloat radius) {
 }
 @end
 
+CGFloat SGRLucidCoverSide(CGSize screen) { return MAX(1, MIN(1.35, (screen.height - 354) / MAX(1, screen.width))); }
+
 enum { kWide = 96, kTall = 160 };   // the light's own pixels, about a card's shape
 
 static UIImage *imageOf(uint8_t *pixels, size_t rows, BOOL opaque) {
@@ -222,9 +224,11 @@ static SGRLucidArt *bake(UIImage *cover, SGRLucidLook look) {
             card[i * 4 + 3] = veil[i * 4 + 3] = 255;
         }
     }
-    // The fade: the card's own light from where the cover's foot is, clear at its top. The cover is a square as wide as the
-    // card, which is 2.1 times as tall.
-    float foot = 1 / 2.1f, top = foot * 0.58f;
+    // The fade: the card's own light from where the cover's foot is, clear at its top. Where that is goes by the screen,
+    // which the player fills: a light taken from higher up stood out as a line over the title.
+    CGSize screen = UIScreen.mainScreen.bounds.size;
+    screen = CGSizeMake(MIN(screen.width, screen.height), MAX(screen.width, screen.height));
+    float foot = SGRLucidCoverSide(screen) * screen.width / screen.height, top = foot * 0.58f;
     for (int y = 0; y < kTall; y++) {
         float t = y / (float)(kTall - 1), a = t * t * (3 - 2 * t);
         int from = (int)((top + (foot - top) * t) * (kTall - 1));

@@ -22,8 +22,10 @@
 #import "LucidQueue.h"
 #import "LucidOpening.h"
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
 #import "Core/SGSelectedTab.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRReveal.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Player/Player.h"
@@ -43,10 +45,16 @@ static __weak UIViewController *sg_player;       // Spotify's, when it has one
 // Spotify builds its player the first time it is asked for, 0.3 to 0.4 s of the main thread (sampled on the Mac,
 // 2026-12-20): with the card already out, that was a stop just as the player had opened. It is asked for once, out of
 // sight, a little after launch, and put away again by matchSpotify as the card is in the pocket.
-static BOOL sg_warming;
+static BOOL sg_warming, sg_connectWarmed, sg_playerCame;
+static const CFTimeInterval kRested = 2.5;   // s without a finger before anything is built ahead
 static NSHashTable<UIView *> *sg_items;          // Spotify's tabs
 
 SGRLucidStage *SGRLucidStageNow(void) { return sg_stage; }
+
+BOOL SGRLucidCovered;
+NSUInteger SGRLucidReady;
+static SGRLucidAhead sg_ahead;
+SGRLucidAhead SGRLucidAheadNow(void) { return sg_ahead; }
 
 static CGFloat held(CGFloat x) { return MAX(0, MIN(1, x)); }
 
@@ -306,6 +314,7 @@ static NSString *symbolOf(NSString *identifier) {
 #pragma mark - the stage
 
 @interface SGRLucidStage () <SGRLucidFingered, SGRLucidCardActions, SGPlayerStateObserver>
+- (CGFloat)barHeight;   // from the screen's foot, 0 while the stage is away
 @end
 
 @implementation SGRLucidStage {
@@ -326,7 +335,7 @@ static NSString *symbolOf(NSString *identifier) {
     SGRKaraokeView *_words;
     UILabel *_noWords;
     CGSize _laid;
-    CGFloat _low, _high;             // the card's top in the pocket, and out
+    CGFloat _low, _high;             // the card's top in the pocket, and over the queue; out it is the screen's
 
     NSString *_expected;             // thrown to it; Spotify says so a moment later
     CFTimeInterval _expectedUntil, _askedUntil, _seekUntil;
@@ -425,7 +434,9 @@ static NSString *symbolOf(NSString *identifier) {
     _veil.frame = self.bounds;
     _foot.frame = CGRectMake(0, H - 200, W, 200);
     for (SGRLucidCard *card in _cards) {
-        card.bounds = CGRectMake(0, 0, W - 2 * kEdge, H - _high - kEdge);
+        card.edge = kEdge;
+        card.top = _high;
+        card.bounds = CGRectMake(0, 0, W, H);
         card.layer.position = CGPointMake(W / 2, 0);
         [card layoutIfNeeded];
     }
@@ -436,7 +447,7 @@ static NSString *symbolOf(NSString *identifier) {
     [_queue layoutIfNeeded];
     [CATransaction commit];
     [self settle];
-    SGTrace(@"lucid", @"laid out %@, the card %.0f tall, from %.0f to %.0f", NSStringFromCGSize(size), H - _high - kEdge, _low, _high);
+    SGTrace(@"lucid", @"laid out %@, the card from %.0f in the pocket to %.0f over the queue", NSStringFromCGSize(size), _low, _high);
 }
 
 - (void)didMoveToWindow {
@@ -798,6 +809,8 @@ static SPTPlayerTrack *songAt(NSArray *list, NSUInteger index) {
 
 #pragma mark the finger
 
+- (CGFloat)barHeight { return self.hidden || _laid.height <= 0 ? 0 : _laid.height - _low; }
+
 - (CGRect)standing {   // what can be touched of the card in the pocket
     return CGRectMake(kEdge, _low - 8, _laid.width - 2 * kEdge, kStands + 8);
 }
@@ -870,7 +883,7 @@ static SPTPlayerTrack *songAt(NSArray *list, NSUInteger index) {
         BOOL none = x > 0 ? !_cards[kNow + 1].track : !_cards[0].track;
         x = none ? x * 0.25 : MAX(-0.96, MIN(0.96, x));
     } else if (_way == kOut) {
-        x -= way.y / (_low - _high);
+        x -= way.y / _low;
         if (x > 1) x = 1 + (x - 1) * 0.2;
         if (x < 0) x *= 0.15;
     } else {
@@ -916,7 +929,7 @@ static SPTPlayerTrack *songAt(NSArray *list, NSUInteger index) {
         [self letGo:kSide to:0 speed:v];
         if (to) [self thrown:to > 0];
     } else if (by == kOut) {
-        CGFloat v = -speed.y / (_low - _high);
+        CGFloat v = -speed.y / _low;
         BOOL out = x + v * 0.16 > (_was > 0.5 ? 0.72 : 0.28);
         if (!out) _ways[kFan].to = _ways[kFlip].to = 0;
         [self letGo:kOut to:out speed:v];
@@ -1133,9 +1146,9 @@ static BOOL playerThere(void) {
 - (void)spotifyCame {
     _asks = NO;
     // built ahead: the Connect sheet is too (Spotify's SwiftUI, 0.3 to 0.4 s the first time), before the player goes again
-    static BOOL connectWarmed;
-    if (sg_warming && !connectWarmed && sg_player.viewIfLoaded.window) {
-        connectWarmed = YES;
+    sg_playerCame = YES;
+    if (sg_warming && !sg_connectWarmed && !SGRLucidCovered && SGRSinceTouch() > kRested && sg_player.viewIfLoaded.window) {
+        sg_connectWarmed = YES;
         SGRConnectWarming = YES;
         [self press:@"Components.ConnectButtonOutputSwitcher"];
         __weak SGRLucidStage *weakSelf = self;
@@ -1148,13 +1161,59 @@ static BOOL playerThere(void) {
     if (!_holding && !_ways[kOut].on) [self matchSpotify];
 }
 
+static UIView *tabNamed(NSString *end) {
+    for (UIView *item in sg_items) if (item.window && [item.accessibilityIdentifier hasSuffix:end]) return item;
+    return nil;
+}
+
+// Under the opening: each page is asked for, given a moment to build, and Home is shown again before it lifts.
+- (void)lookAhead:(NSUInteger)step since:(CFTimeInterval)began {
+    static NSArray<NSString *> *pages;
+    if (!pages) pages = @[@"Library", @"Search", @"Home"];
+    CFTimeInterval wait = 0.1;
+    UIView *home = tabNamed(@"Home");
+    BOOL atHome = home && [SGSelectedTabItemID(home) isEqualToString:home.accessibilityIdentifier];
+    if (!SGRLucidCovered) {   // lifted by a tap: no page changes in sight, but the way back to Home
+        if (step > 0 && step < pages.count && !atHome) SGRTapTabItem(home);
+        if (step) sg_ahead = SGRLucidAheadDone;
+        return;
+    }
+    if (step == 0) {
+        if (CACurrentMediaTime() - began > 4) return;
+        // only from Home as it starts, with nothing opened by a link
+        if (atHome && tabNamed(@"Library") && tabNamed(@"Search") && self.window && !self.hidden && !self.out) {
+            sg_ahead = SGRLucidAheadBusy;
+            step = 1;
+        }
+    }
+    if (step > 0 && step <= pages.count) {
+        SGRLucidReady = step;   // the page before this one has had its moment
+        SGRTapTabItem(tabNamed(pages[step - 1]));
+        SGTrace(@"opening", @"ahead: %@ at %.2f s", pages[step - 1], CACurrentMediaTime() - began);
+        wait = step < pages.count ? 0.4 : 0.1;
+        step++;
+    } else if (step == pages.count + 1) {
+        [self warmPlayer];
+        step++;
+    } else if (step > pages.count + 1 && (!sg_warming || sg_playerCame || playerThere())) {
+        SGTrace(@"opening", @"ahead: all there at %.2f s", CACurrentMediaTime() - began);
+        SGRLucidReady = 4;
+        sg_ahead = SGRLucidAheadDone;
+        return;
+    }
+    __weak SGRLucidStage *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf lookAhead:step since:began]; });
+}
+
 - (void)warmPlayer {
     static BOOL done;
+    static NSUInteger tries;
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"sgr.lucid.nowarm"]) return;   // to measure without it
     if (done || playerThere() || self.out || _holding || _cards[kNow].hidden || !_cards[kNow].track || !self.window) return;
     __block UIScrollView *busy = nil;
     for (UIView *v = self.superview; v && !busy; v = nil) SGForEachView(v, ^(UIView *each) { if (!busy && [each isKindOfClass:UIScrollView.class] && (((UIScrollView *)each).tracking || ((UIScrollView *)each).decelerating)) busy = (UIScrollView *)each; });
-    if (busy) {   // not under a moving finger: a little later
+    // It stops the app for up to a quarter of a second at a time: not while a finger is about, only once it has rested.
+    if (busy || SGRSinceTouch() < kRested) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self warmPlayer]; });
         return;
     }
@@ -1163,7 +1222,12 @@ static BOOL playerThere(void) {
     CFTimeInterval began = CACurrentMediaTime();
     [self callPlayer];
     SGTrace(@"lucid", @"Spotify's player built ahead, %.0f ms", (CACurrentMediaTime() - began) * 1000);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_warming = NO; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        sg_warming = NO;
+        if (sg_connectWarmed || ++tries > 4) return;
+        done = NO;                       // a finger came between the two: the Connect sheet when it next rests
+        [self warmPlayer];
+    });
 }
 
 - (void)callPlayer {
@@ -1213,6 +1277,7 @@ static void place(UIView *holder) {
         sg_stage = stage;
         SGLog(@"lucid: the stage is in %@ %@", chrome.class, NSStringFromCGRect(chrome.bounds));
         __weak SGRLucidStage *weakStage = stage;
+        if (SGRLucidCovered) [stage lookAhead:0 since:CACurrentMediaTime()];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakStage warmPlayer]; });
     }
     stage.hidden = NO;
@@ -1228,6 +1293,16 @@ static void place(UIView *holder) {
     UIView *holder = ((UIViewController *)self).viewIfLoaded;
     while (holder && ![NSStringFromClass(holder.class) containsString:@"TouchPassthroughView"]) holder = holder.superview;
     if (holder) dispatch_async(dispatch_get_main_queue(), ^{ place(holder); });
+}
+%end
+
+// The holder is the view of Spotify's CompactNowPlayingViewController, whose presentReducedUIWithAnimation:completion: and
+// dismissReducedUIWithAnimation:completion: write its alpha back to 1 with no layout after them (`probe bar=show`,
+// 2026-12-27): Spotify's bar then stood under Lucid's until something laid it out. While the stage is up it stays at 0.
+%hook _TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView
+- (void)setAlpha:(CGFloat)alpha {
+    SGRLucidStage *stage = sg_stage;
+    %orig(stage && !stage.hidden ? 0 : alpha);
 }
 %end
 
@@ -1282,11 +1357,15 @@ static void keepItem(UIView *item) {
 }
 %end
 
+static CGFloat ownBar(void) { return sg_stage.barHeight; }
+
 %ctor {
     if (!SGRLucidTheme()) return;
     %init;
+    SGOwnBarHeight = ownBar;
     SGRequireClasses(@[
         @"_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController",
+        @"_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView",
         @"_TtC19NowPlaying_ViewImpl24NowPlayingViewController",
         @"_TtC23NavigationUI_TabBarImpl21TabBarItemElementView",
         @"_TtC25CreateMenu_TabBarItemImpl24CreateMenuTabBarItemView",

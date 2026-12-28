@@ -2,6 +2,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Player/PlayerState.h"
 #import "Redesigned/Player/Player.h"
 #import "SGRTokens.h"
 #import "SGRCoverMotion.h"
@@ -40,6 +41,9 @@ static void follow(void) {
         setFile(path.length ? [NSURL fileURLWithPath:path] : nil);
     }];
 }
+
+@interface SGRCoverMotionView () <SGPlayerStateObserver>
+@end
 
 @implementation SGRCoverMotionView {
     AVQueuePlayer *_player;
@@ -121,6 +125,11 @@ static void follow(void) {
     [_clip addObserver:self forKeyPath:@"readyForDisplay" options:0 context:NULL];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(update) name:kClipChanged object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged) name:NSUserDefaultsDidChangeNotification object:nil];
+    for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frontChanged) name:name object:nil];
+    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged) name:name object:nil];
+    SGAddPlayerStateObserver(self);
     follow();
     _background = [@(SGRPlayerBackground()) stringValue];
     return self;
@@ -171,6 +180,27 @@ static void follow(void) {
     [self setLevel:1 over:SGRReduceMotion() ? 0 : 0.45 done:nil];
 }
 
+// The clip moves with the song, as the player's own does (PlayerMotion.x): paused, or with the app not in front, it stands
+// on its frame. It ran on under a paused song, and drawing it was most of what Home cost at rest (Mac, 2026-12-28).
+- (void)run {
+    BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    BOOL may = _playing && self.window && !_idle && wanted() && front && !SGPlayerState().isPaused;
+    if (may == (_player.rate > 0)) return;
+    if (may) [_player play];
+    else [_player pause];
+    SGTrace(@"motion", @"cover box %@ %@", self.superview.class, may ? @"runs" : @"stands");
+}
+- (void)playerStateDidChange:(SPTPlayerState *)state { [self run]; }
+- (void)frontChanged { [self run]; }
+
+// Low Power Mode or Reduce Motion (told off the main thread): the still cover, and the clip looked for again after.
+- (void)powerChanged {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self update];
+        if (self.window && !self->_idle && !sg_file && wanted()) [sg_follower restart];
+    });
+}
+
 - (void)update {
     NSURL *file = self.window && !_idle && wanted() ? sg_file : nil;
     if (!file) {
@@ -204,7 +234,7 @@ static void follow(void) {
         [self setLevel:0 over:0 done:nil];   // reveal fades it in at the first frame
     }
     [self setOff:NO];
-    [_player play];
+    [self run];
     [self reveal];
     SGTrace(@"motion", @"cover box %@ plays %@ at %@ in %@", self.superview.class, file.lastPathComponent,
             NSStringFromCGRect(self.frame), self.window.class);

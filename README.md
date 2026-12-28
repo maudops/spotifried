@@ -38,7 +38,8 @@ decrypted Spotify IPA, on a Mac or with GitHub Actions.
    ```
    This takes a few minutes and writes an unsigned `out/Spotifried-<version>.ipa`. `make release IPA=/path/to.ipa`
    picks another IPA; `SG_JOBS=4 make release` caps the parallel jobs.
-5. Install the IPA with your sideloading app, which signs it for you.
+5. Install the IPA with your sideloading app, which signs it for you. The app is `com.spotifried.app`, its own
+   app beside Spotify. To put it over a build you already have under Spotify's id, build with `make release BUNDLE_ID=`.
 
 ### Sign and install over USB from the Mac (optional)
 

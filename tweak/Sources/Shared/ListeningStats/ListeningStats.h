@@ -17,3 +17,9 @@
 
 SGPlayLog *SGListeningLog(void);
 UIViewController *SGListeningStatsPage(void);
+// A theme's own page in its place (Redesigned/Lucid/LucidStats.x), set at launch. It uses what is below.
+extern UIViewController *(*SGListeningStatsLook)(void);
+extern NSNotificationName const SGListeningLogChanged;   // imported into, erased, or an import began or ended
+BOOL SGStatsImporting(void);
+void SGStatsPickExport(void);
+void SGStatsConfirmErase(void);

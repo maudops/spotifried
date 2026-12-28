@@ -58,8 +58,10 @@ static void stripList(UIView *list) {
 // So the later passes clear the whole page, every level, and log once what they found, and any large opaque view left.
 static void deepClear(UIView *view, UIView *ambient, UIView *page, NSMutableArray<NSString *> *found) {
     if (view == ambient) return;
+    // the size first: most of a page's views are small, and placing or naming each of them cost every tab change
     CGColorRef color = view.layer.backgroundColor;
-    CGRect frame = [view convertRect:view.bounds toView:page];
+    CGSize size = view.bounds.size;
+    CGRect frame = color ? [view convertRect:view.bounds toView:page] : (CGRect){CGPointZero, size};
     BOOL large = frame.size.width >= 200 && frame.size.height >= 60;
     // a header that comes after its page (the profile's): dropShades was too early for it
     if (SGRLucidTheme() && frame.size.width >= 300 && [NSStringFromClass(view.class) hasSuffix:@"GradientView"]) view.hidden = YES;
@@ -427,7 +429,8 @@ static void lightLoader(UIViewController *loader) {
 
 // The last tap: what was under the finger, and when. A page opened by one takes its colour from the cover tapped.
 static __weak UIView *sg_tapped;
-static CFTimeInterval sg_tappedAt;
+static CFTimeInterval sg_tappedAt, sg_touchedAt;   // sg_touchedAt: any finger, moving too
+CFTimeInterval SGRSinceTouch(void) { return CACurrentMediaTime() - sg_touchedAt; }
 static const CFTimeInterval kTapOpens = 1.5;
 static const CGFloat kMinTappedCover = 40;
 
@@ -441,6 +444,7 @@ static const CGFloat kMinTappedCover = 40;
 %hook UIWindow
 - (void)sendEvent:(UIEvent *)event {
     if (event.type == UIEventTypeTouches) {
+        sg_touchedAt = CACurrentMediaTime();
         for (UITouch *touch in event.allTouches) {
             if (touch.phase != UITouchPhaseEnded) continue;
             sg_tapped = touch.view;

@@ -212,29 +212,32 @@ static UINavigationController *navigationIn(UIViewController *page) {
     if (presenting) {
         // Under the drawer before it goes: the drawer pushed the page aside, so closing brings the settings in with it, one
         // movement. Shown once it was gone, they came in from the other side half a second later.
-        UINavigationController *nav = navigationIn(presenting);
-        CFTimeInterval began = CACurrentMediaTime();
         SGModPage *page = _ready ?: modSettingsPage();
-        BOOL was = _ready != nil;
         _ready = nil;
-        if (!nav || !SGPagesConform()) {
-            [presenting dismissViewControllerAnimated:YES completion:^{ SGShowPage(nav.topViewController ?: presenting, page); }];
-            return;
-        }
-        __block CFTimeInterval pushed = began;
-        [UIView performWithoutAnimation:^{
-            [nav pushViewController:page animated:NO];
-            pushed = CACurrentMediaTime();
-            [nav.view layoutIfNeeded];
-        }];
-        SGTrace(@"drawer", @"settings under the drawer in %.1f ms (the push %.1f), made ahead %d", (CACurrentMediaTime() - began) * 1000, (pushed - began) * 1000, was);
-        [presenting dismissViewControllerAnimated:YES completion:nil];
+        SGShowUnderDrawer(presenting, page);
         return;
     }
     SGShowPage(owner, modSettingsPage());
 }
 
 @end
+
+void SGShowUnderDrawer(UIViewController *presenting, UIViewController *page) {
+    UINavigationController *nav = navigationIn(presenting);
+    if (!nav || !SGPagesConform()) {
+        [presenting dismissViewControllerAnimated:YES completion:^{ SGShowPage(nav.topViewController ?: presenting, page); }];
+        return;
+    }
+    CFTimeInterval began = CACurrentMediaTime();
+    __block CFTimeInterval pushed = began;
+    [UIView performWithoutAnimation:^{
+        [nav pushViewController:page animated:NO];
+        pushed = CACurrentMediaTime();
+        [nav.view layoutIfNeeded];
+    }];
+    SGTrace(@"drawer", @"%@ under the drawer in %.1f ms (the push %.1f)", page.title, (CACurrentMediaTime() - began) * 1000, (pushed - began) * 1000);
+    [presenting dismissViewControllerAnimated:YES completion:nil];
+}
 
 // The tab bar's controller holds no stack itself; the selected tab's sits among its parent's children.
 void SGOpenModSettings(UIView *source) {

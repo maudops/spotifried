@@ -13,6 +13,8 @@
 @class SPTPlayerTrack;
 
 BOOL SGRLucidTheme(void);
+// How wide the open player's full cover is, in screen widths, on a screen of this size: down to 14 points over the title.
+CGFloat SGRLucidCoverSide(CGSize screen);
 // Set while Lucid builds Spotify's Connect sheet ahead, out of sight (LucidStage.x): Connect/ConnectSheet.x hides it and puts it away.
 extern BOOL SGRConnectWarming;
 

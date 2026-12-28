@@ -567,17 +567,20 @@ static UILabel *words(UIView *parent, CGFloat alpha) {
     for (CALayer *part in @[_plate, _tint, _shade, _dark, _rim, _backPlate, _backRim]) part.bounds = all;
 
     // The player: drawn for 370 x 778; what a taller phone has over goes between the rows, a shorter one's comes off the cover
-    CGFloat over = h - (778 + w - 370), y = w - 370;
+    // Filling the screen its rows stand where the smaller card had them; only the cover goes on to the edges and the top.
+    CGFloat edge = self.edge, top = self.top, foot0 = h - edge, tall = foot0 - top, in = w - 2 * edge;
+    CGFloat over = tall - (778 + in - 370), y = in - 370 + top;
     BOOL framed = look->cover != SGRLucidCoverFull || over < -40;
-    CGFloat side = framed ? MIN(0.8, (h - 400) / w) : 1, give = MAX(0, over);
+    CGFloat side = framed ? MIN(0.8, (tall - 400) / w) : 1, give = MAX(0, over);
     CGFloat foot = over < 0 ? over : 0;   // everything under the cover moves up by it
     // A card taller than it was drawn for spread its rows over the room, far apart (the owner, 2026-12-20: "a lot of
     // exposed space"). They stand together from the foot now and the cover takes what is over: a full one grows past
     // the card's sides, centred, a framed one up to 0.88 of the width.
     BOOL packed = over > 0;
-    CGFloat rowY = h - 84, keysY = rowY - 80, line = keysY - 84, titleY = line - 82;
-    if (packed && !framed) side = MAX(1, MIN(1.35, (titleY - 14) / w));
-    if (packed && framed) side = MAX(side, MIN(0.88, (titleY - 24 - 34) / w));
+    CGFloat rowY = foot0 - 84, keysY = rowY - 80, line = keysY - 84, titleY = line - 82;
+    if (!packed) titleY = 388 + y + foot;
+    if (!framed && (packed || top > 0)) side = packed && edge > 0 ? SGRLucidCoverSide(size) : MAX(1, MIN(1.35, (titleY - 14) / w));
+    if (packed && framed) side = MAX(side, MIN(0.88, (titleY - top - 24 - 34) / w));
     _coverScale = side;
     if (_coverWas != side) {
         _coverWas = side;
@@ -585,28 +588,31 @@ static UILabel *words(UIView *parent, CGFloat alpha) {
     }
     _coverX = (w - side * w) / 2;
     _coverY = framed ? (look->cover == SGRLucidCoverFull ? 34 : 34 + MAX(0, 16 + give * 0.2)) : 0;
-    if (packed && framed) _coverY = 34 + MAX(0, floor((titleY - 24 - 34 - side * w) / 2));
+    if (packed && framed) _coverY = 34 + MAX(0, floor((titleY - top - 24 - 34 - side * w) / 2));
+    if (framed) _coverY += top;
     _room.mask = nil;
     _room.bounds = CGRectMake(0, 0, w, framed ? _coverY + side * w * 1.4 : w * side);
-    _room.masksToBounds = side > 1;   // a cover grown past the card's sides is cut to them, as the card's own corners
-    _room.cornerRadius = side > 1 ? look->corner : 0;
+    // a cover grown past the card's sides is cut to them, as the card's own corners
+    _room.masksToBounds = side > 1 || (edge > 0 && !framed);
+    _room.cornerRadius = _room.masksToBounds ? look->corner : 0;
     _holder.bounds = CGRectMake(0, 0, w, w);
     _cover.bounds = CGRectMake(0, 0, w, w);
     _cover.anchorPoint = CGPointMake(0.5, 0.5);
     _cover.position = CGPointMake(w / 2, w / 2);
     [_motion fitHost];
-    _fade.frame = CGRectMake(0, w * 0.58, w, w * 0.42 + 1);
+    _fade.frame = CGRectMake((w - w / MAX(1, side)) / 2, w * 0.58, w / MAX(1, side), w * 0.42 + 1);   // the card's width, whatever the cover grew to: it is the card's light
     _fade.hidden = framed;
     y += foot;
 
-    _small.bounds = CGRectMake(0, 0, w, kSmall);
+    _small.bounds = CGRectMake(0, 0, in, kSmall);
     _full.bounds = all;
-    _small.layer.position = _full.layer.position = CGPointZero;
-    placed(_smallTitle, CGRectMake(68, 15, w - 68 - 66, 19));
-    placed(_smallArtist, CGRectMake(68, 34, w - 68 - 66, 18));
-    _smallPlay.frame = CGRectMake(w - 58, 12, 44, 44);
-    CGFloat lineTall = look->smokeLine ? 16 : 2, lineWide = w - 2 * kLineIn;
-    _line.frame = CGRectMake(kLineIn, kSmall - 1 - lineTall / 2, lineWide, lineTall);
+    _small.layer.position = CGPointMake(edge, 0);
+    _full.layer.position = CGPointZero;
+    placed(_smallTitle, CGRectMake(68, 15, in - 68 - 66, 19));
+    placed(_smallArtist, CGRectMake(68, 34, in - 68 - 66, 18));
+    _smallPlay.frame = CGRectMake(in - 58, 12, 44, 44);
+    CGFloat lineTall = look->smokeLine ? 16 : 2, lineWide = in - 2 * kLineIn;
+    _line.frame = CGRectMake(edge + kLineIn, kSmall - 1 - lineTall / 2, lineWide, lineTall);
     _line.cornerRadius = look->smokeLine ? 0 : 1;
     _line.backgroundColor = look->smokeLine ? nil : [UIColor colorWithWhite:1 alpha:0.18].CGColor;
     _line.contents = look->smokeLine ? (id)trackOf(lineWide, 2, lineTall).CGImage : nil;
@@ -634,15 +640,15 @@ static UILabel *words(UIView *parent, CGFloat alpha) {
     _ring.cornerRadius = 36;
     NSArray<UIView *> *row = @[_words, _shuffle, _devices, _queue];
     for (NSUInteger i = 0; i < row.count; i++) row[i].frame = CGRectMake(30 + (w - 60 - 48) * i / 3, 690 + d, 48, 44);
-    _grab.frame = CGRectMake((w - 30) / 2, 9, 30, 3.5);
+    _grab.frame = CGRectMake((w - 30) / 2, top + 9, 30, 3.5);
     _grab.cornerRadius = 1.75;
 
-    _backCover.frame = CGRectMake(22, 24, 48, 48);
-    _backTitle.frame = CGRectMake(82, 27, w - 104, 21);
-    _backArtist.frame = CGRectMake(82, 49, w - 104, 19);
-    _wordsRoom.frame = CGRectMake(0, 88, w, h - 88 - 92);
-    _turn.frame = CGRectMake(w - 60, h - 68, 44, 44);
-    _backSeek.frame = CGRectMake(22, h - 63, w - 22 - 76, 34);
+    _backCover.frame = CGRectMake(22, top + 24, 48, 48);
+    _backTitle.frame = CGRectMake(82, top + 27, w - 104, 21);
+    _backArtist.frame = CGRectMake(82, top + 49, w - 104, 19);
+    _wordsRoom.frame = CGRectMake(0, top + 88, w, tall - 88 - 92);
+    _turn.frame = CGRectMake(w - 60, foot0 - 68, 44, 44);
+    _backSeek.frame = CGRectMake(22, foot0 - 63, w - 22 - 76, 34);
     [CATransaction commit];
     [self showTime:_at of:_length speed:_speed];
 }
@@ -784,7 +790,7 @@ static UILabel *words(UIView *parent, CGFloat alpha) {
     double share = length > 0 ? held(seconds / length) : 0, left = speed > 0 && length > 0 ? MAX(0, length - seconds) / speed : 0;
     [_seek goFrom:share in:left];
     [_backSeek goFrom:share in:left];
-    CGFloat w = _laid.width - 2 * kLineIn;
+    CGFloat w = _laid.width - 2 * (self.edge + kLineIn);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [_lineGo removeAnimationForKey:@"sgr.go"];
@@ -885,7 +891,7 @@ static CATransform3D coverWay(SGRLucidSkip skip, CGFloat k, CGFloat wide, CGFloa
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
         format.opaque = NO;
         format.scale = 2;
-        CGFloat corner = look->corner;
+        CGFloat corner = self.edge > 0 ? 0 : look->corner;   // covers pass on the open player, which has none
         shape = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [UIColor.blackColor setFill];
             [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height + corner * 2) cornerRadius:corner] fill];
@@ -908,7 +914,10 @@ static CATransform3D coverWay(SGRLucidSkip skip, CGFloat k, CGFloat wide, CGFloa
     CGFloat behind = MAX(0, k), depth = MIN(behind, 3);
     CGFloat show = k < -0.97 || k > 3.2 ? 0 : behind > 2 ? held(3 - behind) : 1;
     if (k > 0.5) show *= 1 - held(dealt * 3);
-    CGFloat y = mix(low, high, p) - depth * mix(6, 10.5, full) * (1 - dealt), scale = 1 - depth * 0.045, x = 0, turned = 0;
+    // Edge to edge once it is out: its sides, corners and rim go with the way there, and come back over the queue.
+    CGFloat edge = self.edge, wide = edge > 0 ? full * (1 - dealt) : 0, in = edge * (1 - wide), square = held((wide - 0.8) / 0.2);
+    CGFloat stood = mix(low, 0, MIN(1, p)) + high * dealt;   // never past the top: its foot would leave the screen's
+    CGFloat y = stood - depth * mix(6, 10.5, full) * (1 - dealt), scale = 1 - depth * 0.045, x = 0, turned = 0;
     if (k < 0) x = k * (size.width + 110), turned = k * 7 * M_PI / 180;
     CATransform3D place = CATransform3DMakeTranslation(x, y, 0);
     if (turned) place = CATransform3DRotate(place, turned, 0, 0, 1);
@@ -918,7 +927,7 @@ static CATransform3D coverWay(SGRLucidSkip skip, CGFloat k, CGFloat wide, CGFloa
     if (look->skip != SGRLucidSkipPages) {
         CGFloat far = MIN(1, fabs(k));
         grey = dark = 0;
-        place = CATransform3DMakeTranslation(0, mix(low, high, p), 0);
+        place = CATransform3DMakeTranslation(0, stood, 0);
         show = held((1 - far) * 14);
         stays = k < 0 ? 1 - eased(far * 2) : 1;   // the upper of two fades, the lower is whole under it
         seen = held(1 - far * 2.1);               // one song's words at a time
@@ -935,14 +944,25 @@ static CATransform3D coverWay(SGRLucidSkip skip, CGFloat k, CGFloat wide, CGFloa
     put(_back.layer, @"transform", @(CATransform3DRotate(eye, ((turns ? f : 0) - 1) * M_PI, 0, 1, 0)));
 
     CGFloat tall = mix(mix(kBar, h, full), kStrip, dealt);   // its foot stays where it stands as it opens
-    NSValue *plate = @(CGRectMake(0, 0, w, tall));
-    for (CALayer *part in @[_plate, _tint, _shade, _rim, _dark]) put(part, @"bounds", plate);
+    NSValue *plate = @(CGRectMake(0, 0, w - 2 * in, tall)), *at = @(CGPointMake(in, 0)), *round = @(look->corner * (1 - square));
+    for (CALayer *part in @[_plate, _tint, _shade, _rim, _dark]) {
+        put(part, @"bounds", plate);
+        if (edge > 0) put(part, @"position", at);
+        if (edge > 0 && part != _rim) put(part, @"cornerRadius", round);
+    }
+    if (edge > 0) {
+        put(_room, @"bounds", @(CGRectMake(in, 0, w - 2 * in, _room.bounds.size.height)));   // what is in it stays where it is
+        put(_room, @"position", at);
+        if (_room.masksToBounds) put(_room, @"cornerRadius", round);
+        put(_backPlate, @"cornerRadius", round);
+        put(_backRim, @"opacity", @(1 - square));
+    }
 
     // How much of the player is on it: all by three tenths of the way, so what the finger holds is whole.
     CGFloat s = eased(p / 0.3) * (1 - eased(dealt / 0.75));   // the cover keeps inside the plate as that shortens
-    CGFloat cover = mix(44 / w, _coverScale, s), cx = mix(12, _coverX, s), cy = mix(mix(12, 14, dealt), _coverY, s);
+    CGFloat cover = mix(44 / w, _coverScale, s), cx = mix(edge + 12, _coverX, s), cy = mix(mix(12, 14, dealt), _coverY, s);
     BOOL disc = look->cover == SGRLucidCoverDisc, bled = _coverScale >= 1;
-    CGFloat corner = mix(disc ? 22 : look->corner * 0.28, disc ? w * _coverScale / 2 : bled ? look->corner : look->corner * 0.5, s) / cover;
+    CGFloat corner = mix(disc ? 22 : look->corner * 0.28, disc ? w * _coverScale / 2 : bled ? (edge > 0 ? 0 : look->corner) : look->corner * 0.5, s) / cover;
     CATransform3D stands = CATransform3DScale(CATransform3DMakeTranslation(cx, cy, 0), cover, cover, 1);
     CGFloat left = 1;
     if (aside && s > 0.5) stands = CATransform3DConcat(stands, coverWay(look->skip, k, w * cover, w, CGPointMake(cx + w * cover / 2, cy + w * cover / 2), &left));
@@ -956,7 +976,7 @@ static CATransform3D coverWay(SGRLucidSkip skip, CGFloat k, CGFloat wide, CGFloa
     put(_holder, @"opacity", @(left));
     put(_tint, @"opacity", @(grey));
     put(_shade, @"opacity", @(0.42 * (1 - s) * (1 - dealt) * stays));
-    put(_rim, @"opacity", @(mix(0.35, 1, s) * stays));
+    put(_rim, @"opacity", @(mix(0.35, 1, s) * stays * (1 - square)));
     put(_small.layer, @"opacity", @(held(1 - s * 9) * on));   // gone before the cover grows over it
     put(_small.layer, @"transform", @(CATransform3DMakeTranslation(0, 2 * dealt, 0)));
     put(_full.layer, @"opacity", @(held((s - 0.45) / 0.5) * on * (1 - held(dealt * 5))));

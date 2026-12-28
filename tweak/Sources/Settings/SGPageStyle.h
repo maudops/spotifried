@@ -30,6 +30,8 @@ UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
 // The now playing bar and the tab bar float over the content, so a page insets itself under them.
 void SGInsetForBars(UITableView *table);
+// A theme whose bar is not Spotify's says how tall it stands from the screen's foot (Lucid/LucidStage.x); 0 while it is away.
+extern CGFloat (*SGOwnBarHeight)(void);
 
 extern const CGFloat SGSectionHeaderHeight;
 extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before

@@ -297,6 +297,9 @@ BOOL SGRFireTapRecognizers(UIView *view) {
     return fireTapRecognizers(view);
 }
 
+static void forwardTap(UIView *item);
+void SGRTapTabItem(UIView *item) { if (item) forwardTap(item); }
+
 static void forwardTap(UIView *item) {
     __block BOOL sent = NO;
     SGForEachView(item, ^(UIView *v) {

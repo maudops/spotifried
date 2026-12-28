@@ -219,7 +219,7 @@ static SGTTheme *lucid(void) {
     NSDictionary *studio = @{@"lucid.glass": @3, @"lucid.edge": @0, @"lucid.corner": @0, @"lucid.light": @30, @"lucid.font": @2, @"lucid.cover": @1, @"lucid.bar": @2};
     NSDictionary *midnight = @{@"lucid.glass": @2, @"lucid.edge": @30, @"lucid.corner": @50, @"lucid.light": @0, @"lucid.weight": @0};
     NSDictionary *vinyl = @{@"lucid.cover": @2, @"lucid.bar": @2, @"lucid.key": @1, @"lucid.font": @3, @"lucid.light": @57, @"lucid.corner": @83};
-    return theme(@"Lucid", @"Every song a card of clear glass", SGTLookLucid,
+    SGTTheme *made = theme(@"Lucid", @"Every song a card of clear glass", SGTLookLucid,
                  @"The bar and the player change at once, the pages after a restart.", @[
         group(@"Look", @[
             picked(segments(@"Start from", @"look", @[@"Clear", @"Smoke", @"Bloom", @"Studio", @"Night", @"Vinyl"]), 0, @[@{}, smoke, bloom, studio, midnight, vinyl]),
@@ -262,6 +262,10 @@ static SGTTheme *lucid(void) {
             slider(@"Speed", @"lucid.speed", 50, nil),
         ]),
     ]);
+    // beside the opening's switch, which every theme has
+    SGTGroup *launch = made.groups.lastObject;
+    launch.options = [launch.options arrayByAddingObject:noted(segments(@"Loading screen", @"lucid.opening", @[@"Into focus", @"Ribbed glass"]), @"How the last song\u2019s cover clears")];
+    return made;
 }
 
 // Pod (docs/concepts/ipod): White is the sheet as it is; Black a black face and a red bar (Redesigned/Pod/ reads the look).

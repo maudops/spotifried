@@ -10,6 +10,7 @@
 #import "Redesigned/Kit/SGRDeckDraw.h"
 #import "Redesigned/Kit/SGRTerm.h"
 #import "Redesigned/Lucid/LucidOpening.h"
+#import "Redesigned/Lucid/LucidStage.h"
 #import "Redesigned/Pod/Pod.h"
 
 typedef NS_ENUM(NSInteger, SGROpeningKind) { SGROpeningApple, SGROpeningAmp, SGROpeningTerminal, SGROpeningLucid, SGROpeningPod };
@@ -245,10 +246,33 @@ static SGROpeningPlayer *sg_player;
     return self;
 }
 
-// One that plays by itself: only its end is waited for.
-- (instancetype)initForSeconds:(CFTimeInterval)seconds {
-    if ((self = [super init])) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self end]; });
+// Lucid's plays by itself and stands until the pages behind it are there (LucidStage.x): 3 s for them to begin, 6 in all.
+- (instancetype)initWithLucid:(SGRLucidOpeningView *)lucid pace:(CGFloat)pace {
+    if ((self = [super init])) {
+        CFTimeInterval began = CACurrentMediaTime(), stands = [lucid play] / pace;
+        [self wait:lucid since:began atLeast:stands pace:pace];
+    }
     return self;
+}
+
+- (void)wait:(SGRLucidOpeningView *)lucid since:(CFTimeInterval)began atLeast:(CFTimeInterval)least pace:(CGFloat)pace {
+    if (_ending) return;
+    CFTimeInterval so = CACurrentMediaTime() - began;
+    SGRLucidAhead ahead = SGRLucidAheadNow();
+    [lucid clear:SGRLucidReady];
+    BOOL wide = lucid.bounds.size.width > 500;   // no stage there to make anything ready
+    if (so < least || (!wide && ahead == SGRLucidAheadBusy && so < 6) || (!wide && ahead == SGRLucidAheadNot && so < 3)) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self wait:lucid since:began atLeast:least pace:pace]; });
+        return;
+    }
+    SGTrace(@"opening", @"lifts after %.2f s, ahead %ld", so, (long)ahead);
+    CFTimeInterval clears = [lucid clear:4] / pace;   // whatever was not ready in time: it goes clear
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(clears * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self->_ending) return;
+        SGRLucidCovered = NO;
+        CFTimeInterval lasts = [lucid leave] / pace;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(lasts * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self end]; });
+    });
 }
 
 - (void)tick:(CADisplayLink *)link {
@@ -272,6 +296,7 @@ static SGROpeningPlayer *sg_player;
 - (void)end {
     if (_ending) return;
     _ending = YES;
+    SGRLucidCovered = NO;
     [UIView animateWithDuration:0.35 animations:^{ sg_window.alpha = 0; } completion:^(BOOL done) {
         [self->_link invalidate];
         sg_window.hidden = YES;
@@ -301,10 +326,11 @@ static void play(UIWindowScene *scene) {
         sg_window.hidden = NO;
         CGFloat pace = 1;
 #if SG_DRIVER
-        pace = 0.25;   // as the others in a test build, for the screenshots to catch it
+        if (getenv("SG_SLOW_OPENING")) pace = 0.25;   // for the screenshots to catch it
 #endif
         lucid.layer.speed = pace;
-        sg_player = [[SGROpeningPlayer alloc] initForSeconds:[lucid play] / pace];
+        SGRLucidCovered = YES;
+        sg_player = [[SGROpeningPlayer alloc] initWithLucid:lucid pace:pace];
         [lucid addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:sg_player action:@selector(end)]];
         return;
     }

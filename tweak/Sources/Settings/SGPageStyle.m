@@ -84,7 +84,11 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
     else table.tableFooterView = wrapper;
 }
 
+CGFloat (*SGOwnBarHeight)(void);
+
 static CGFloat barsHeight(UIView *view) {
+    CGFloat own = SGOwnBarHeight ? SGOwnBarHeight() : 0;
+    if (own > 0) return own + 10;
     UIWindow *window = view.window;
     __block CGFloat top = window.bounds.size.height;
     SGForEachView(window, ^(UIView *v) {

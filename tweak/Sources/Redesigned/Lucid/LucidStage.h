@@ -10,6 +10,13 @@
 - (void)sendOut:(BOOL)out animated:(BOOL)animated;
 @end
 
+// What is made ready under the opening (Opening/Opening.x says when it covers the screen and asks how far it is): Library and
+// Search visited once and Home shown again, then Spotify's player, so the first look at each is as quick as the next.
+typedef NS_ENUM(NSInteger, SGRLucidAhead) { SGRLucidAheadNot, SGRLucidAheadBusy, SGRLucidAheadDone };
+extern BOOL SGRLucidCovered;
+SGRLucidAhead SGRLucidAheadNow(void);
+extern NSUInteger SGRLucidReady;   // of the four: Home, Library, Search, the player
+
 SGRLucidStage *SGRLucidStageNow(void);
 // Spotify's own animation of its player coming or going (PlayerMorph.x asks): YES when this theme takes it, the player
 // then kept out of sight behind the card, which goes the same way.

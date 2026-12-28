@@ -236,9 +236,45 @@ static BOOL inSearch(UIView *cell) {
 }
 %end
 
+#pragma mark - cancelled
+
+// Spotify's way back to the categories (SearchToBrowseBarPopAnimator) first draws the page into a picture on the main
+// thread: 130 to 140 ms with nothing moving after the finger is up, then 0.5 s of its own (sampled on the Mac, 2026-12-27).
+// Here the page just fades off the one under it, and starts at once.
+@interface SGRLucidSearchLeaves : NSObject <UIViewControllerAnimatedTransitioning>
+@end
+@implementation SGRLucidSearchLeaves
+- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context { return 0.2; }
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    UIView *from = [context viewForKey:UITransitionContextFromViewKey], *to = [context viewForKey:UITransitionContextToViewKey];
+    UIViewController *next = [context viewControllerForKey:UITransitionContextToViewControllerKey];
+    if (to) {
+        to.frame = [context finalFrameForViewController:next];
+        if (from.superview == context.containerView) [context.containerView insertSubview:to belowSubview:from];
+        else [context.containerView addSubview:to];
+    }
+    [UIView animateWithDuration:[self transitionDuration:context] delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        from.alpha = 0;
+    } completion:^(BOOL finished) {
+        from.alpha = 1;
+        [context completeTransition:!context.transitionWasCancelled];
+    }];
+}
+@end
+
+%hook SPNavigationController
+- (id)navigationController:(UINavigationController *)nav animationControllerForOperation:(UINavigationControllerOperation)operation fromViewController:(UIViewController *)from toViewController:(UIViewController *)to {
+    id animator = %orig;
+    static Class slow;
+    if (!slow) slow = NSClassFromString(@"_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0728SearchToBrowseBarPopAnimator");
+    return slow && operation == UINavigationControllerOperationPop && [animator isKindOfClass:slow] ? [SGRLucidSearchLeaves new] : animator;
+}
+%end
+
 %ctor {
     if (!SGRedesignedUI() || !SGRLucidTheme()) return;
     %init;
     SGRequireClasses(@[@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer",
-                       @"_TtCO22Reprise_LiquidGlassKit11LiquidGlass13SearchBarView", @"_TtC18Search_FeatureImpl29TouchCancellingCollectionView"]);
+                       @"_TtCO22Reprise_LiquidGlassKit11LiquidGlass13SearchBarView", @"_TtC18Search_FeatureImpl29TouchCancellingCollectionView",
+                       @"SPNavigationController", @"_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0728SearchToBrowseBarPopAnimator"]);
 }

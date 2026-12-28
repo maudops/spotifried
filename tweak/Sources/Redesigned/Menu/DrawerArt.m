@@ -17,6 +17,7 @@
 #import "Shared/Declutter/Declutter.h"
 #import "Settings/SGPage.h"
 #import "Redesigned/Lucid/SGRLucid.h"
+#import "Shared/ListeningStats/ListeningStats.h"
 #import "DrawerArt.h"
 
 typedef NS_ENUM(NSInteger, SGRDrawerRow) { SGRRowProfile, SGRRowStats, SGRRowRecents, SGRRowUpdates, SGRRowMod, SGRRowSettings, SGRRowClose };
@@ -485,7 +486,7 @@ static void readWeek(void (^done)(void)) {
             const char *c = line.UTF8String;
             long long end = 0, played = 0;
             if (!c || sscanf(c, "%lld\t%lld", &end, &played) != 2 || end < first) continue;
-            NSInteger day = [calendar components:NSCalendarUnitDay fromDate:today toDate:[NSDate dateWithTimeIntervalSince1970:end] options:0].day + 6;
+            NSInteger day = [calendar components:NSCalendarUnitDay fromDate:today toDate:[calendar startOfDayForDate:[NSDate dateWithTimeIntervalSince1970:end]] options:0].day + 6;   // from midnight to midnight: part of a day back counted as none, a day late
             if (day >= 0 && day < 7) ms[day] += played;
         }
         NSMutableArray *week = [NSMutableArray array], *names = [NSMutableArray array];
@@ -611,6 +612,14 @@ static NSString *spoken(long long ms) {
         SGTrace(@"drawer", @"close: dismissing %@", presented.class);
         [presented.presentingViewController dismissViewControllerAnimated:YES completion:nil];
         return;
+    }
+    // the week drawn above the rows is the mod's own count, so both open its page (Lucid/LucidStats.x), not Spotify's
+    if (row == SGRRowStats && _style == SGRDrawerLucid && SGListeningStatsLook) {
+        UIViewController *presenting = [self presentedController].presentingViewController;
+        if (presenting) {
+            SGShowUnderDrawer(presenting, SGListeningStatsPage());
+            return;
+        }
     }
     if (row == SGRRowMod && !targetOf(self.spotify, SGRRowMod)) {
         UIViewController *presenting = [self presentedController].presentingViewController;

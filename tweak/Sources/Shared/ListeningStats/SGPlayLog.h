@@ -56,3 +56,5 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 
 // The plays that ended at or after `since` (Unix seconds; 0 for all of them), added up.
 SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top);
+// The same for the plays that ended before `until` too. Any thread, given an array of its own.
+SGStats *SGStatsBetween(NSArray<SGPlay *> *plays, int64_t since, int64_t until, NSUInteger top);

@@ -18,7 +18,7 @@ static const CGFloat kSide = 28;
 
 #pragma mark - covers
 
-static void fetchCover(NSString *uri, void (^done)(UIImage *image)) {
+void SGTrackCover(NSString *uri, void (^done)(UIImage *image)) {
     static NSCache<NSString *, UIImage *> *kept;
     if (!kept) kept = [NSCache new];
     if (![uri hasPrefix:@"spotify:track:"]) return;
@@ -144,7 +144,7 @@ static UIView *coverView(NSString *name, NSString *uri, CGFloat side) {
     letter.textAlignment = NSTextAlignmentCenter;
     [view addSubview:letter];
     __block BOOL now = YES;
-    fetchCover(uri, ^(UIImage *image) {
+    SGTrackCover(uri, ^(UIImage *image) {
         letter.hidden = YES;
         view.image = image;
         if (now) return;
@@ -279,7 +279,7 @@ enum { PageOpening, PageTime, PageArtist, PageSongs, PageHours, PageDay, PageAll
     if (_page) return;
     SGStatEntry *best = _facts.stats.artists.firstObject;
     __weak SGRecapPage *weakSelf = self;
-    fetchCover([_facts uriOf:best] ?: [_facts uriOf:_facts.stats.tracks.firstObject], ^(UIImage *image) {
+    SGTrackCover([_facts uriOf:best] ?: [_facts uriOf:_facts.stats.tracks.firstObject], ^(UIImage *image) {
         blurred(image, ^(UIImage *light) { [weakSelf lit:light]; });
     });
     [self show:PageOpening];

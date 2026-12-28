@@ -246,12 +246,14 @@ static void count(NSMutableDictionary<NSString *, SGStatEntry *> *entries, NSStr
 
 // Tracks go by title and artist rather than URI: the basic export has no URIs, and a track's URI can
 // differ between its single and its album.
-SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top) {
+SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top) { return SGStatsBetween(plays, since, INT64_MAX, top); }
+
+SGStats *SGStatsBetween(NSArray<SGPlay *> *plays, int64_t since, int64_t until, NSUInteger top) {
     NSMutableDictionary<NSString *, SGStatEntry *> *tracks = [NSMutableDictionary dictionary], *artists = [NSMutableDictionary dictionary],
                                                    *albums = [NSMutableDictionary dictionary];
     SGStats *stats = [SGStats new];
     for (SGPlay *play in plays) {
-        if (play.end < since) continue;
+        if (play.end < since || play.end >= until) continue;
         stats.plays++;
         stats.ms += play.ms;
         NSString *artist = play.artist.lowercaseString;

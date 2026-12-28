@@ -26,13 +26,12 @@ if [ "$(uname)" = Darwin ] && ! /usr/bin/xcrun -sdk iphoneos --show-sdk-path >/d
   [ -n "$TARGET_SWIFTC" ] && export TARGET_SWIFTC
 fi
 FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
-# The bundle id is left alone by default, the way EeveeSpotify and the YouTube mods leave it. Rewriting
-# it only works when it ends up equal to the App ID of the profile that signs the IPA, and this build
-# has no idea what that profile will be -- it is picked later, in Feather or whatever else the person
-# signing uses. A mismatched pair still installs, but MediaRemote launches the now playing app by its
-# application-identifier entitlement, so tapping the lock screen card asks for a bundle that does not
-# exist and nothing opens. Set BUNDLE_ID only if you know it matches your App ID; scripts/install.sh
-# reads that App ID out of the profile and can do it safely.
+# A release IPA is com.spotifried.app (its extensions com.spotifried.app.*), its own app beside Spotify and the id
+# to give FlareStore or any other signer. The signer's profile should take that id: MediaRemote
+# launches the now playing app by its application-identifier entitlement, so with a profile for another id the lock
+# screen card opens nothing. BUNDLE_ID=other.id picks another; BUNDLE_ID= (empty) keeps Spotify's com.spotify.client.
+# make install leaves it to scripts/install.sh, which reads the App ID out of the profile.
+BUNDLE_ID_SET="${BUNDLE_ID+set}"
 BUNDLE_ID="${BUNDLE_ID:-}"
 mkdir -p "$ROOT/out"
 
@@ -49,6 +48,7 @@ while [ $# -gt 0 ]; do
     *) IN="$1"; shift ;;
   esac
 done
+[ -n "$BUNDLE_ID_SET" ] || [ "$INSTALL" = 1 ] || BUNDLE_ID=com.spotifried.app
 [ -n "$IN" ] || { echo "no IPA: put a decrypted Spotify .ipa in ipa/, or pass one (make build IPA=path.ipa)" >&2; exit 1; }
 [ -f "$IN" ] || { echo "no such file: $IN" >&2; exit 1; }
 

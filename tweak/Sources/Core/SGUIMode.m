@@ -1,6 +1,7 @@
 #import "SGUIMode.h"
 #import "SGLog.h"
 #import "SGPrefs.h"
+#import <sys/stat.h>
 
 BOOL SGRedesignAvailable(void) {
     if (@available(iOS 26.0, *)) return YES;
@@ -23,11 +24,32 @@ BOOL SGNativeUI(void) {
 
 // The installed theme's base (theme.json "base": "liquid-glass" or "classic", phase 10: the theme is the look, Look is
 // the theme picker); a theme without one, or no theme, leaves the old Look switch to decide.
-static NSString *themeBase(void) {
-    NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    NSData *data = [NSData dataWithContentsOfURL:[documents URLByAppendingPathComponent:@"spoti.pw/Themes/current/theme.json"]];
+// Asked with every setting read, so the file is parsed again only when it was written since (a theme picked).
+static NSString *readBase(NSURL *file) {
+    NSData *data = [NSData dataWithContentsOfURL:file];
     NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     return [json isKindOfClass:NSDictionary.class] && [json[@"base"] isKindOfClass:NSString.class] ? json[@"base"] : nil;
+}
+
+static NSString *themeBase(void) {
+    static NSURL *file;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        file = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"spoti.pw/Themes/current/theme.json"];
+    });
+    static NSString *base;
+    static struct stat last;
+    static BOOL read;
+    struct stat now = {0};
+    stat(file.fileSystemRepresentation, &now);   // all zero when there is no file
+    @synchronized(file) {
+        if (!read || now.st_ino != last.st_ino || now.st_size != last.st_size || now.st_mtimespec.tv_sec != last.st_mtimespec.tv_sec || now.st_mtimespec.tv_nsec != last.st_mtimespec.tv_nsec) {
+            base = readBase(file);
+            last = now;
+            read = YES;
+        }
+        return base;
+    }
 }
 
 BOOL SGRedesignedUIStored(void) {

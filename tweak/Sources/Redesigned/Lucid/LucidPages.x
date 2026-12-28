@@ -830,9 +830,11 @@ void SGRLucidLibrary(UICollectionView *list) {
     if (opened && CACurrentMediaTime() - opened.doubleValue > 1.5) opened = nil;
     CGFloat first = -list.adjustedContentInset.top;
     if (opened && !list.tracking && !list.decelerating && fabs(list.contentOffset.y - first) > 0.5 && fabs(list.contentOffset.y - first) < 200) list.contentOffset = CGPointMake(0, first);
-    static NSString *was;
-    NSString *now = [NSString stringWithFormat:@"offset %.1f inset %.1f (own %.1f, safe %.1f) window %.1f moved %d cells %lu", list.contentOffset.y, list.adjustedContentInset.top, list.contentInset.top, list.safeAreaInsets.top, list.window.safeAreaInsets.top, covers, (unsigned long)list.visibleCells.count];
-    if (![was isEqualToString:now]) SGTrace(@"lucid", @"library: %@", was = now);
+    if (SGTraceOn(@"lucid") && !list.dragging && !list.decelerating) {   // at rest only: a scroll wrote a line a frame
+        static NSString *was;
+        NSString *now = [NSString stringWithFormat:@"offset %.1f inset %.1f (own %.1f, safe %.1f) window %.1f moved %d cells %lu", list.contentOffset.y, list.adjustedContentInset.top, list.contentInset.top, list.safeAreaInsets.top, list.window.safeAreaInsets.top, covers, (unsigned long)list.visibleCells.count];
+        if (![was isEqualToString:now]) SGTrace(@"lucid", @"library: %@", was = now);
+    }
     UIView *sort = sortIn(list), *row = sort;
     while (row && row.superview != list) row = row.superview;
     if (row && row.alpha != (covers ? 0 : 1)) row.alpha = covers ? 0 : 1;

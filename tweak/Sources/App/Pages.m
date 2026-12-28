@@ -45,6 +45,16 @@ void SGSetRedesignedUI(BOOL on) {
 // An installed theme is a copy, and a build that changed its theme left the old copy running: the owner's 0.95.12 showed
 // the page of 0.95.11. The copy is written again when this build's package for it is another one than it came from. In
 // +load, before any constructor reads the sheet. A theme edited by hand keeps its edits until that theme changes in a build.
+// The first launch of all starts on the Spotify theme (the owner, 2026-12-28): it started with none, on the redesign as it
+// is without one. Told by the mod having stored nothing yet, so a phone that has run it keeps what it has, no theme too.
+static BOOL firstLaunch(NSUserDefaults *defaults) {
+#if SG_DRIVER
+    if (getenv("SG_FIRST_LAUNCH")) return YES;   // to see it on the Mac without giving up what is stored there
+#endif
+    for (NSString *key in defaults.dictionaryRepresentation) if ([key hasPrefix:@"spotifyglass."]) return NO;
+    return YES;
+}
+
 @interface SGThemeUpdate : NSObject
 @end
 @implementation SGThemeUpdate
@@ -52,6 +62,16 @@ void SGSetRedesignedUI(BOOL on) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *name = SGThemeInstalled();
+        if (!name && firstLaunch(defaults)) {
+            const SGBundledTheme *first = NULL;
+            for (NSUInteger i = 0; i < SG_BUNDLED_THEME_COUNT; i++) if (!strcmp(kBundledThemes[i].name, "Spotify")) first = &kBundledThemes[i];
+            if (!first) return;
+            NSData *package = [NSData dataWithBytes:first->package length:first->length];
+            NSString *why = nil;
+            if (SGStyleWritePackage(package, &why)) [defaults setObject:SGStyleDigest(package) forKey:SGKeyStyleBundled];
+            SGLog(@"style: first launch, on Spotify%@", why ? [@", not written: " stringByAppendingString:why] : @"");
+            return;
+        }
         if (!name || [defaults stringForKey:SGKeyStyleDevURL].length) return;
         for (NSUInteger i = 0; i < SG_BUNDLED_THEME_COUNT; i++) {
             if (![name isEqualToString:@(kBundledThemes[i].name)]) continue;

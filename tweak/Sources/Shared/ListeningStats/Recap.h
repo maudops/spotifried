@@ -2,3 +2,5 @@
 #import <UIKit/UIKit.h>
 
 void SGRecapShow(NSString *period, int64_t since);
+// A track's cover by its URI, from Spotify's picture server, kept: at once when it is here already. Never for no URI.
+void SGTrackCover(NSString *uri, void (^done)(UIImage *image));

@@ -67,9 +67,11 @@ static int64_t msSince(int64_t since) {
 
 // From the pick until the plays are merged: the import row reads Importing… and takes no second pick.
 static BOOL sg_importing;
+BOOL SGStatsImporting(void) { return sg_importing; }
+NSNotificationName const SGListeningLogChanged = @"SGListeningLogChanged";
+static void changed(void) { [NSNotificationCenter.defaultCenter postNotificationName:SGListeningLogChanged object:nil]; }
 
 @interface SGExportPicker : NSObject <UIDocumentPickerDelegate>
-@property (nonatomic, weak) UITableViewController *page;
 @end
 
 @implementation SGExportPicker
@@ -77,9 +79,8 @@ static BOOL sg_importing;
 // The export runs to tens of megabytes, so it is unzipped and parsed off the main thread; the log is
 // the main thread's, so the merge comes back to it.
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    UITableViewController *page = self.page;
     sg_importing = YES;
-    [page.tableView reloadData];
+    changed();
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, @"Importing");
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
@@ -96,14 +97,14 @@ static BOOL sg_importing;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             sg_importing = NO;
-            [page.tableView reloadData];
+            changed();
             if (!files) {
                 showAlert(@"No listening history found", @"Pick the StreamingHistory_music or Streaming_History_Audio files of Spotify's data export, or the zip they came in.");
                 return;
             }
             NSUInteger added = [SGListeningLog() merge:plays];
             SGLog(@"stats: %lu plays in %lu files, %lu new", (unsigned long)plays.count, (unsigned long)files, (unsigned long)added);
-            [page.tableView reloadData];
+            changed();
             showAlert(@"Imported", [NSString stringWithFormat:@"%@ added from %lu %@, %lu skipped as already here.", playsText(added),
                                    (unsigned long)files, files == 1 ? @"file" : @"files", (unsigned long)(plays.count - added)]);
         });
@@ -112,24 +113,23 @@ static BOOL sg_importing;
 
 @end
 
-static void pickExport(UITableViewController *page) {
+void SGStatsPickExport(void) {
     if (sg_importing) return;
     static SGExportPicker *delegate;
     if (!delegate) delegate = [SGExportPicker new];
-    delegate.page = page;
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeJSON, UTTypeZIP] asCopy:YES];
     picker.allowsMultipleSelection = YES;
     picker.delegate = delegate;
     [SGTopController() presentViewController:picker animated:YES completion:nil];
 }
 
-static void confirmErase(UITableViewController *page) {
+void SGStatsConfirmErase(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Erase listening history?"
                                                                   message:@"Every play recorded on this phone and every one imported is deleted. Spotify's own history is untouched."
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Erase" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [SGListeningLog() erase];
-        [page.tableView reloadData];
+        changed();
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
@@ -137,7 +137,20 @@ static void confirmErase(UITableViewController *page) {
 
 #pragma mark - page
 
+// Its totals follow an import or an erase.
+@interface SGListeningStatsRows : SGModPage
+@end
+@implementation SGListeningStatsRows
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self.tableView selector:@selector(reloadData) name:SGListeningLogChanged object:nil];
+}
+@end
+
+UIViewController *(*SGListeningStatsLook)(void);
+
 UIViewController *SGListeningStatsPage(void) {
+    if (SGListeningStatsLook) return SGListeningStatsLook();
     NSMutableArray<SGModRow *> *periods = [NSMutableArray array];
     NSArray *names = @[@"Past week", @"Past month", @"Past year", @"All time"];
     NSArray *days = @[@7, @30, @365, @0];
@@ -155,7 +168,7 @@ UIViewController *SGListeningStatsPage(void) {
                                                     ^NSString *{ return sg_importing ? @"Importing…" : nil; }, nil), @"square.and.arrow.down");
     SGModRow *erase = SGWithSymbol(SGActionRow(@"Erase listening history", nil, nil), @"trash");
     erase.color = SGRed();
-    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
+    SGModPage *page = [[SGListeningStatsRows alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Record plays", nil, SGKeyListeningStats)],
                        @"A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone."),
         SGNotedSection(nil, @[recap], @"The past month as a story: your minutes, artist, songs, hour and day. Every period below has its own."),
@@ -166,8 +179,7 @@ UIViewController *SGListeningStatsPage(void) {
         ], @"In Spotify's account privacy settings, ask for your data: the account data's StreamingHistory_music files, or the extended streaming history's Streaming_History_Audio files. Pick the JSON files or the zip they came in. Plays already here are skipped."),
         SGSection(nil, @[erase]),
     ] footer:nil];
-    __weak SGModPage *weakPage = page;
-    import.action = ^{ pickExport(weakPage); };
-    erase.action = ^{ confirmErase(weakPage); };
+    import.action = ^{ SGStatsPickExport(); };
+    erase.action = ^{ SGStatsConfirmErase(); };
     return page;
 }

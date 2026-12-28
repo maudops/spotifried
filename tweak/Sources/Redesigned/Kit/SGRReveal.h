@@ -17,6 +17,8 @@ extern UIView *(*SGRRevealBackdrop)(void);
 
 // The cover tapped to open the page, or nil (Home/PageBackgrounds.x).
 extern UIImage *(*SGRRevealTapped)(void);
+// Seconds since a finger last touched the app, still down or moving included (Home/PageBackgrounds.x).
+CFTimeInterval SGRSinceTouch(void);
 // What covers the page until it is shown; nil after.
 UIView *SGRRevealCurtain(UIView *page);
 
